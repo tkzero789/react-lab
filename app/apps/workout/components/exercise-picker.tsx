@@ -25,8 +25,12 @@ type Props = {
   onSelect: (exercise: Exercise) => void
 }
 
-/* Match by substring. The item value is an ID, so fuzzy match on it gives noise. */
-function filterExercises(_value: string, search: string, keywords?: string[]) {
+/* Match by substring. The item value is an ID or a date, so fuzzy match on it gives noise. */
+export function filterByKeywords(
+  _value: string,
+  search: string,
+  keywords?: string[]
+) {
   const query = search.trim().toLowerCase()
   return keywords?.some((k) => k.toLowerCase().includes(query)) ? 1 : 0
 }
@@ -51,7 +55,7 @@ export default function ExercisePicker({
 }: Props) {
   return (
     /* The step has a fixed height, so only the list scrolls */
-    <Command filter={filterExercises} className="bg-transparent p-0">
+    <Command filter={filterByKeywords} className="bg-transparent p-0">
       <div className="pb-2">
         <CommandInput autoFocus placeholder="Search exercises or muscles" />
       </div>

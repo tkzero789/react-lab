@@ -51,6 +51,41 @@ export const add = mutation({
   },
 });
 
+/* A day holds one log per exercise, so skip an exercise that the target day already has */
+export const copyDay = mutation({
+  args: {
+    fromDate: v.string(),
+    toDate: v.string(),
+  },
+  handler: async (ctx, { fromDate, toDate }) => {
+    const userId = await getCurrentUserId(ctx);
+    if (!userId) throw new Error("Not authenticated");
+    if (fromDate === toDate) throw new Error("Choose another day to copy");
+
+    const [source, target] = await Promise.all(
+      [fromDate, toDate].map((date) =>
+        ctx.db
+          .query("workoutLogs")
+          .withIndex("by_user_and_date", (q) =>
+            q.eq("userId", userId).eq("date", date),
+          )
+          .collect(),
+      ),
+    );
+    const loggedExerciseIds = new Set(target.map((log) => log.exerciseId));
+
+    for (const log of source) {
+      if (loggedExerciseIds.has(log.exerciseId)) continue;
+      await ctx.db.insert("workoutLogs", {
+        userId,
+        date: toDate,
+        exerciseId: log.exerciseId,
+        sets: log.sets,
+      });
+    }
+  },
+});
+
 export const update = mutation({
   args: {
     id: v.id("workoutLogs"),

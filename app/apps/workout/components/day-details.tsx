@@ -8,6 +8,7 @@ import { AnimatePresence, motion, MotionConfig } from "motion/react"
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
+  CopyIcon,
   DumbbellIcon,
   PlusIcon,
   Trash2Icon,
@@ -45,6 +46,7 @@ import {
 import { Doc, Id } from "@/convex/_generated/dataModel"
 import { cn } from "@/lib/utils"
 import { formatWeight, getTopSet, getVolume, numberFormat } from "../lib/sets"
+import CopyDayPicker, { getWorkoutDays } from "./copy-day-picker"
 import ExercisePicker, { type Exercise } from "./exercise-picker"
 import ExerciseThumbnail from "./exercise-thumbnail"
 import SetsForm, { type WorkoutSets } from "./sets-form"
@@ -62,11 +64,13 @@ type Props = {
   onAdd: (date: string, exerciseId: Id<"exercises">, sets: WorkoutSets) => void
   onUpdate: (id: Id<"workoutLogs">, sets: WorkoutSets) => void
   onRemove: (id: Id<"workoutLogs">) => void
+  onCopyDay: (fromDate: string, toDate: string) => void
 }
 
 type Step =
   | { name: "day" }
   | { name: "pick" }
+  | { name: "copy" }
   | {
       name: "sets"
       exerciseId: Id<"exercises">
@@ -74,7 +78,12 @@ type Step =
       from: "day" | "pick"
     }
 
-const STEP_DEPTH: Record<Step["name"], number> = { day: 0, pick: 1, sets: 2 }
+const STEP_DEPTH: Record<Step["name"], number> = {
+  day: 0,
+  pick: 1,
+  copy: 1,
+  sets: 2,
+}
 const INITIAL_NAV = { step: { name: "day" } as Step, direction: 1 as Direction }
 
 type Progress = {
@@ -255,6 +264,7 @@ export default function DayDetails({
   onAdd,
   onUpdate,
   onRemove,
+  onCopyDay,
 }: Props) {
   const formId = React.useId()
   const [nav, setNav] = React.useState(INITIAL_NAV)
@@ -264,6 +274,7 @@ export default function DayDetails({
   const dateStr = format(date, "yyyy-MM-dd")
   const exerciseById = new Map(exercises.map((e) => [e._id, e]))
   const loggedExerciseIds = new Set(logs.map((l) => l.exerciseId))
+  const workoutDays = getWorkoutDays(allLogs, dateStr)
 
   function go(next: Step) {
     setNav((prev) => ({
@@ -314,6 +325,19 @@ export default function DayDetails({
         exercises={exercises}
         loggedExerciseIds={loggedExerciseIds}
         onSelect={pickExercise}
+      />
+    )
+  } else if (step.name === "copy") {
+    title = "Copy from day"
+    body = (
+      <CopyDayPicker
+        days={workoutDays}
+        exerciseById={exerciseById}
+        loggedExerciseIds={loggedExerciseIds}
+        onSelect={(fromDate) => {
+          onCopyDay(fromDate, dateStr)
+          go({ name: "day" })
+        }}
       />
     )
   } else if (step.name === "sets" && stepExercise) {
@@ -388,14 +412,25 @@ export default function DayDetails({
         </div>
       )
     footer = (
-      <Button
-        disabled={exercises.length === 0}
-        onClick={() => go({ name: "pick" })}
-        className="w-full"
-      >
-        <PlusIcon data-icon="inline-start" />
-        Log exercise
-      </Button>
+      <>
+        <Button
+          variant="muted"
+          disabled={workoutDays.length === 0}
+          onClick={() => go({ name: "copy" })}
+          className="flex-1"
+        >
+          <CopyIcon data-icon="inline-start" />
+          Copy from day
+        </Button>
+        <Button
+          disabled={exercises.length === 0}
+          onClick={() => go({ name: "pick" })}
+          className="flex-1"
+        >
+          <PlusIcon data-icon="inline-start" />
+          Log exercise
+        </Button>
+      </>
     )
   }
 

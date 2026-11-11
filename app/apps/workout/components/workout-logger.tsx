@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 import { Id } from "@/convex/_generated/dataModel"
 import { api } from "@/convex/_generated/api"
 import { useMutation, useQuery } from "convex/react"
+import { toast } from "@/lib/toast"
 import {
   format,
   parse,
@@ -108,6 +109,7 @@ export default function WorkoutLogger({
   const addWorkoutLog = useMutation(api.workoutLogs.add)
   const updateWorkoutLog = useMutation(api.workoutLogs.update)
   const removeWorkoutLog = useMutation(api.workoutLogs.remove)
+  const copyWorkoutDay = useMutation(api.workoutLogs.copyDay)
 
   const dateStr = format(selectedDate, "yyyy-MM-dd")
   const dayLogs = logs.filter((l) => l.date === dateStr)
@@ -150,6 +152,16 @@ export default function WorkoutLogger({
 
   function handleRemove(id: Id<"workoutLogs">) {
     removeWorkoutLog({ id })
+  }
+
+  async function handleCopyDay(fromDate: string, toDate: string) {
+    try {
+      await copyWorkoutDay({ fromDate, toDate })
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not copy workout"
+      )
+    }
   }
 
   const openDayDialog = useCallback(
@@ -217,6 +229,7 @@ export default function WorkoutLogger({
         onAdd={handleAdd}
         onUpdate={handleUpdate}
         onRemove={handleRemove}
+        onCopyDay={handleCopyDay}
       />
     </div>
   )

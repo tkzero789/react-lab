@@ -20,6 +20,7 @@ import type * as migrations from "../migrations.js";
 import type * as todoLists from "../todoLists.js";
 import type * as todos from "../todos.js";
 import type * as transactions from "../transactions.js";
+import type * as urls from "../urls.js";
 import type * as users from "../users.js";
 import type * as workoutLogs from "../workoutLogs.js";
 
@@ -42,6 +43,7 @@ declare const fullApi: ApiFromModules<{
   todoLists: typeof todoLists;
   todos: typeof todos;
   transactions: typeof transactions;
+  urls: typeof urls;
   users: typeof users;
   workoutLogs: typeof workoutLogs;
 }>;

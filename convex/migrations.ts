@@ -30,6 +30,7 @@
 import { Migrations } from "@convex-dev/migrations"
 import { components, internal } from "./_generated/api"
 import { DataModel } from "./_generated/dataModel"
+import { legacySources } from "./todos"
 
 export const migrations = new Migrations<DataModel>(components.migrations)
 export const run = migrations.runner()
@@ -43,4 +44,17 @@ export const setMigration = migrations.define({
 
 export const runSetMigration = migrations.runner(
   internal.migrations.setMigration
+)
+
+/* Copy the storage IDs of the image field into attachments, so every todo has the new field */
+export const backfillTodoAttachments = migrations.define({
+  table: "todos",
+  migrateOne: async (ctx, todo) => {
+    if (todo.attachments !== undefined) return
+    return { attachments: legacySources(ctx, todo.image) }
+  },
+})
+
+export const runBackfillTodoAttachments = migrations.runner(
+  internal.migrations.backfillTodoAttachments
 )

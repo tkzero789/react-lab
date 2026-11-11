@@ -19,6 +19,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import AttachmentField from "@/components/attachments/attachment-field"
+import type { FileSource } from "@/components/attachments/file-source"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
@@ -27,8 +29,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { useCommitOnBlur } from "@/hooks/use-commit-on-blur"
 import { toast } from "@/lib/toast"
-import TodoAttachments from "./todo-attachments"
 import TodoDateField from "./todo-date-field"
 import TodoListField from "./todo-list-field"
 import TodoLocationField from "./todo-location-field"
@@ -41,7 +43,7 @@ type TodoPatch = {
   date?: number
   location?: string
   coordinates?: Coordinates | null
-  image?: Id<"_storage">[]
+  attachments?: FileSource[]
   listId?: Id<"todoLists"> | null
 }
 
@@ -100,7 +102,7 @@ export default function TodoDetail({ todo, lists, onClose, onToggle }: Props) {
     { multiline: true }
   )
 
-  const fileCount = todo.imageObject.filter(Boolean).length
+  const fileCount = todo.files.length
 
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6">
@@ -209,7 +211,11 @@ export default function TodoDetail({ todo, lists, onClose, onToggle }: Props) {
 
         <dt className="pt-1 text-sm text-muted-foreground">Attachments</dt>
         <dd>
-          <TodoAttachments todo={todo} onSave={(image) => save({ image })} />
+          <AttachmentField
+            files={todo.files}
+            allowLinks
+            onSave={(attachments) => save({ attachments })}
+          />
         </dd>
       </dl>
 
@@ -242,46 +248,4 @@ export default function TodoDetail({ todo, lists, onClose, onToggle }: Props) {
       </AlertDialog>
     </div>
   )
-}
-
-type FieldElement = HTMLInputElement | HTMLTextAreaElement
-
-/* Keeps a local draft and commits it on blur or Enter. Escape drops the draft. Return false from onCommit to drop it too. A multiline field keeps Enter for a new line. */
-function useCommitOnBlur(
-  value: string,
-  onCommit: (next: string) => boolean | void,
-  { multiline = false }: { multiline?: boolean } = {}
-) {
-  const [draft, setDraft] = React.useState(value)
-  const [syncedValue, setSyncedValue] = React.useState(value)
-  const skipCommit = React.useRef(false)
-
-  /* Take the saved value when it changes, for example from the mobile app */
-  if (value !== syncedValue) {
-    setSyncedValue(value)
-    setDraft(value)
-  }
-
-  return {
-    value: draft,
-    onChange: (e: React.ChangeEvent<FieldElement>) => setDraft(e.target.value),
-    onBlur: () => {
-      if (skipCommit.current) {
-        skipCommit.current = false
-        return
-      }
-      if (draft !== value && onCommit(draft) === false) setDraft(value)
-    },
-    onKeyDown: (e: React.KeyboardEvent<FieldElement>) => {
-      if (e.key === "Enter" && !e.shiftKey && !multiline) {
-        e.preventDefault()
-        e.currentTarget.blur()
-      }
-      if (e.key === "Escape") {
-        skipCommit.current = true
-        setDraft(value)
-        e.currentTarget.blur()
-      }
-    },
-  }
 }

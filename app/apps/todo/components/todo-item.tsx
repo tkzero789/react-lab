@@ -33,7 +33,7 @@ export default function TodoItem({
 }: Props) {
   const isCompleted = todo.status === "completed"
   const dateInfo = isCompleted ? null : getDateInfo(todo.date)
-  const fileCount = todo.imageObject.filter(Boolean).length
+  const fileCount = todo.files.length
 
   const meta = [
     dateInfo ? (

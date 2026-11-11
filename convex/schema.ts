@@ -28,6 +28,17 @@ export const incomeInput = v.object({
   type: v.literal("income"),
 })
 
+/* A file in Convex storage, or a link to a file that another site hosts */
+export const fileSourceInput = v.union(
+  v.object({ kind: v.literal("upload"), storageId: v.id("_storage") }),
+  v.object({
+    kind: v.literal("link"),
+    url: v.string(),
+    /* The client detects the type when the user adds the link. The server cannot check it. */
+    contentType: v.optional(v.string()),
+  })
+)
+
 export default defineSchema({
   users: defineTable({
     tokenIdentifier: v.optional(v.string()),
@@ -53,7 +64,10 @@ export default defineSchema({
     location: v.string(),
     /* The map pin for the location. Typed text has no pin. */
     coordinates: v.optional(coordinatesInput),
+    /* Storage IDs for an old mobile build. The server keeps them the same as the uploads in attachments. */
     image: v.array(v.string()),
+    /* Optional until the backfill migration runs. Read it with todoSources. */
+    attachments: v.optional(v.array(fileSourceInput)),
     listId: v.optional(v.id("todoLists")),
   })
     .index("by_user", ["userId"])

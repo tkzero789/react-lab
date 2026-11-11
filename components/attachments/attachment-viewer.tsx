@@ -1,6 +1,6 @@
 "use client"
 
-/* Dialog that shows the attachments of a todo in a carousel */
+/* Dialog that shows attachments in a carousel */
 
 import useEmblaCarousel from "embla-carousel-react"
 import {
@@ -9,6 +9,7 @@ import {
   DownloadIcon,
   ExternalLinkIcon,
   FileTextIcon,
+  LinkIcon,
 } from "lucide-react"
 import { useReducedMotion } from "motion/react"
 import React from "react"
@@ -26,8 +27,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { hostOf } from "@/lib/url"
 import { cn } from "@/lib/utils"
-import type { Attachment } from "./todo-attachment-grid"
+import type { Attachment } from "./attachment-grid"
 
 type ViewableAttachment = Attachment & { url: string }
 
@@ -36,13 +38,16 @@ type Props = {
   onOpenChange: (open: boolean) => void
   attachments: Attachment[]
   startId: string | null
+  /* Name of one file in the title */
+  label?: string
 }
 
-export default function TodoAttachmentViewer({
+export default function AttachmentViewer({
   open,
   onOpenChange,
   attachments,
   startId,
+  label = "Attachment",
 }: Props) {
   const viewable = attachments.flatMap((item) =>
     item.url ? [{ ...item, url: item.url }] : []
@@ -53,6 +58,7 @@ export default function TodoAttachmentViewer({
       <DialogContent fixedHeight className="md:max-w-4xl">
         <ViewerCarousel
           attachments={viewable}
+          label={label}
           startIndex={Math.max(
             viewable.findIndex((item) => item.id === startId),
             0
@@ -65,9 +71,11 @@ export default function TodoAttachmentViewer({
 
 function ViewerCarousel({
   attachments,
+  label,
   startIndex,
 }: {
   attachments: ViewableAttachment[]
+  label: string
   startIndex: number
 }) {
   /* Embla restarts when an option changes. Hold the first index, so a change to the list does not move the user. */
@@ -142,9 +150,7 @@ function ViewerCarousel({
         }
       >
         <DialogTitle className="truncate">
-          {hasMany
-            ? `Attachment ${selectedIndex + 1} of ${count}`
-            : "Attachment"}
+          {hasMany ? `${label} ${selectedIndex + 1} of ${count}` : label}
         </DialogTitle>
       </DialogHeader>
 
@@ -180,7 +186,7 @@ function ViewerCarousel({
               >
                 <AttachmentPreview
                   item={item}
-                  label={`Attachment ${index + 1}`}
+                  label={`${label} ${index + 1}`}
                   isSelected={index === selectedIndex}
                   isNear={Math.abs(index - selectedIndex) <= 1}
                 />
@@ -232,6 +238,7 @@ function AttachmentPreview({
         src={item.url}
         alt={label}
         draggable={false}
+        referrerPolicy={item.isLink ? "no-referrer" : undefined}
         onError={onError}
         className="max-h-full max-w-full rounded-md"
       />
@@ -260,6 +267,27 @@ function AttachmentPreview({
         onError={onError}
         className="w-full max-w-md"
       />
+    )
+  }
+
+  /* A linked file can be a page of any site, so only an upload goes in a frame */
+  if (item.isLink) {
+    return (
+      <div className="flex flex-col items-center gap-3 text-center">
+        <LinkIcon className="size-10 text-muted-foreground" />
+        <div className="flex flex-col gap-1">
+          <p className="font-medium">No preview for this link</p>
+          <p className="break-all text-muted-foreground">{hostOf(item.url)}</p>
+        </div>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<a href={item.url} target="_blank" rel="noreferrer" />}
+        >
+          <ExternalLinkIcon data-icon="inline-start" />
+          Open link
+        </Button>
+      </div>
     )
   }
 
@@ -292,7 +320,9 @@ function AttachmentPreview({
       <FileTextIcon className="size-10 text-muted-foreground" />
       <div className="flex flex-col gap-1">
         <p className="font-medium">No preview for this file</p>
-        <p className="text-muted-foreground">{formatBytes(item.size, 1)}</p>
+        {item.size !== undefined ? (
+          <p className="text-muted-foreground">{formatBytes(item.size, 1)}</p>
+        ) : null}
       </div>
       <Button
         variant="outline"

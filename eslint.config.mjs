@@ -21,4 +21,25 @@ export default [
       ],
     },
   },
+  {
+    /* Every attachment UI goes through AttachmentField, so the apps cannot drift apart */
+    files: ["**/*.{ts,tsx}"],
+    ignores: ["components/attachments/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            "attachment-grid",
+            "attachment-viewer",
+            "add-file-popover",
+          ].map((name) => ({
+            name: `@/components/attachments/${name}`,
+            message:
+              "Use AttachmentField from @/components/attachments/attachment-field.",
+          })),
+        },
+      ],
+    },
+  },
 ];

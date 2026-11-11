@@ -9,6 +9,8 @@ import { useMutation } from "@tanstack/react-query"
 import { FunctionArgs } from "convex/server"
 import { XIcon } from "lucide-react"
 import React from "react"
+import AttachmentField from "@/components/attachments/attachment-field"
+import { useDraftAttachments } from "@/components/attachments/use-draft-attachments"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
@@ -17,21 +19,12 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { useUploadFile } from "@/hooks/use-upload-file"
 import { toast } from "@/lib/toast"
-import TodoAttachmentGrid from "./todo-attachment-grid"
 import TodoDateField from "./todo-date-field"
 import TodoListField from "./todo-list-field"
 import TodoLocationField from "./todo-location-field"
 import type { LocationValue } from "@/lib/places"
 import { List } from "../types"
-
-type DraftFile = {
-  id: string
-  file: File
-  /* Object URL for the preview. Revoke it when the file leaves the form. */
-  url: string
-}
 
 type Props = {
   lists: List[]
@@ -57,29 +50,12 @@ export default function TodoNew({
     location: "",
     coordinates: null,
   })
-  const [drafts, setDrafts] = React.useState<DraftFile[]>([])
+  const drafts = useDraftAttachments()
 
-  /* The cleanup runs on unmount and needs the latest drafts */
-  const draftsRef = React.useRef(drafts)
-  React.useEffect(() => {
-    draftsRef.current = drafts
-  })
-  React.useEffect(
-    () => () => {
-      for (const item of draftsRef.current) URL.revokeObjectURL(item.url)
-    },
-    []
-  )
-
-  const uploadFile = useUploadFile()
   const addTodo = useConvexMutation(api.todos.add)
   const { mutate: submit, isPending } = useMutation({
-    mutationFn: async ({
-      files,
-      ...args
-    }: FunctionArgs<typeof api.todos.add> & { files: File[] }) => {
-      const image = await Promise.all(files.map(uploadFile))
-      return addTodo({ ...args, image })
+    mutationFn: async (args: FunctionArgs<typeof api.todos.add>) => {
+      return addTodo({ ...args, attachments: await drafts.upload() })
     },
     onSuccess: onAdded,
     onError: (error) => toast.error(error.message),
@@ -97,25 +73,7 @@ export default function TodoNew({
       location: location.location,
       coordinates: location.coordinates ?? undefined,
       listId: listId ?? undefined,
-      files: drafts.map((item) => item.file),
     })
-  }
-
-  function addFiles(added: File[]) {
-    setDrafts((prev) => [
-      ...prev,
-      ...added.map((file) => ({
-        id: crypto.randomUUID(),
-        file,
-        url: URL.createObjectURL(file),
-      })),
-    ])
-  }
-
-  function removeFile(fileId: string) {
-    const item = drafts.find((draft) => draft.id === fileId)
-    if (item) URL.revokeObjectURL(item.url)
-    setDrafts((prev) => prev.filter((draft) => draft.id !== fileId))
   }
 
   return (
@@ -220,17 +178,7 @@ export default function TodoNew({
             Attachments
           </dt>
           <dd className="min-w-0 flex-1">
-            <TodoAttachmentGrid
-              attachments={drafts.map((item) => ({
-                id: item.id,
-                url: item.url,
-                contentType: item.file.type,
-                size: item.file.size,
-              }))}
-              disabled={isPending}
-              onAdd={addFiles}
-              onRemove={removeFile}
-            />
+            <AttachmentField drafts={drafts} allowLinks disabled={isPending} />
           </dd>
         </div>
       </dl>

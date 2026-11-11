@@ -176,7 +176,7 @@ export default function IngredientItem({
         <Dialog>
           <DialogTrigger
             render={
-              <Button variant="ghost-destructive" size="icon-sm">
+              <Button variant="ghost" size="icon-sm">
                 <Trash2 />
               </Button>
             }

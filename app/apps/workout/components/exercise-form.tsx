@@ -138,7 +138,7 @@ export default function ExerciseForm({
                 {thumbnail && (
                   <Button
                     type="button"
-                    variant="ghost-destructive"
+                    variant="ghost"
                     size="sm"
                     onClick={() => removeFile(thumbnail.id)}
                   >

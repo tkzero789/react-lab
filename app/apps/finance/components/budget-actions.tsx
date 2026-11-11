@@ -119,10 +119,7 @@ export default function BudgetActions({ budget, budgets }: Props) {
             <DropdownMenuItem onClick={() => setView("edit")}>
               Edit
             </DropdownMenuItem>
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => setView("delete")}
-            >
+            <DropdownMenuItem onClick={() => setView("delete")}>
               Delete
             </DropdownMenuItem>
           </DropdownMenuGroup>

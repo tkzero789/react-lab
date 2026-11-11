@@ -117,7 +117,7 @@ export default function TodoDetail({ todo, lists, onClose, onToggle }: Props) {
           <TooltipTrigger
             render={
               <Button
-                variant="ghost-destructive"
+                variant="ghost"
                 size="icon-sm"
                 aria-label="Delete todo"
                 onClick={() => setIsDeleteOpen(true)}

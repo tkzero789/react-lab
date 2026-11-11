@@ -94,10 +94,7 @@ export default function ExerciseActions({ exercise, onRemove }: Props) {
             <DropdownMenuItem onClick={() => show("edit")}>
               Edit
             </DropdownMenuItem>
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => show("delete")}
-            >
+            <DropdownMenuItem onClick={() => show("delete")}>
               Delete
             </DropdownMenuItem>
           </DropdownMenuGroup>

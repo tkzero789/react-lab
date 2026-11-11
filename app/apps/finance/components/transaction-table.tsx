@@ -251,7 +251,7 @@ export default function TransactionTable({ transactions, budgets }: Props) {
             <AlertDialog>
               <AlertDialogTrigger
                 render={
-                  <Button variant="destructive" size="sm">
+                  <Button variant="outline" size="sm">
                     Delete
                   </Button>
                 }

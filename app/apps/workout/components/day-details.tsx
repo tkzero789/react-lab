@@ -335,7 +335,7 @@ export default function DayDetails({
       <>
         {editingLog && (
           <Button
-            variant="destructive"
+            variant="outline"
             size="icon"
             aria-label="Remove"
             onClick={() => setConfirmDelete(true)}

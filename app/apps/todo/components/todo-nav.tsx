@@ -277,10 +277,7 @@ function ListRow({
             <DropdownMenuItem onClick={() => setIsEmojiOpen(true)}>
               Change emoji
             </DropdownMenuItem>
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => setIsDeleteOpen(true)}
-            >
+            <DropdownMenuItem onClick={() => setIsDeleteOpen(true)}>
               Delete
             </DropdownMenuItem>
           </DropdownMenuGroup>

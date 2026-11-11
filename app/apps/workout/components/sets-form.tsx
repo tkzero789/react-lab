@@ -146,7 +146,7 @@ export default function SetsForm({
               {rows.length > 1 ? (
                 <Button
                   type="button"
-                  variant="ghost-destructive"
+                  variant="ghost"
                   size="icon-sm"
                   onClick={() => removeRow(row.id)}
                   aria-label={`Remove set ${i + 1}`}

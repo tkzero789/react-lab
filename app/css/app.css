@@ -3,13 +3,29 @@
 /* Three.js */
 :root,
 .light {
-  --threejs-start: color-mix(in oklab, oklch(0.905 0.182 98.111) 70%, transparent);
-  --threejs-end: color-mix(in oklab, oklch(0.681 0.162 75.834) 80%, transparent);
-  --threejs-hover: color-mix(in oklab, oklch(0.852 0.199 91.936) 40%, transparent);
+  --threejs-start: color-mix(
+    in oklab,
+    oklch(0.905 0.182 98.111) 70%,
+    transparent
+  );
+  --threejs-end: color-mix(
+    in oklab,
+    oklch(0.681 0.162 75.834) 80%,
+    transparent
+  );
+  --threejs-hover: color-mix(
+    in oklab,
+    oklch(0.852 0.199 91.936) 40%,
+    transparent
+  );
 }
 
 .dark {
-  --threejs-hover: color-mix(in oklab, oklch(0.852 0.199 91.936) 25%, transparent);
+  --threejs-hover: color-mix(
+    in oklab,
+    oklch(0.852 0.199 91.936) 25%,
+    transparent
+  );
 }
 
 @theme inline {
@@ -21,13 +37,25 @@
 /* Replicas */
 :root,
 .light {
-  --replicas-start: color-mix(in oklab, oklch(0.871 0.15 154.449) 70%, transparent);
+  --replicas-start: color-mix(
+    in oklab,
+    oklch(0.871 0.15 154.449) 70%,
+    transparent
+  );
   --replicas-end: oklch(0.723 0.219 149.579);
-  --replicas-hover: color-mix(in oklab, oklch(0.792 0.209 151.711) 40%, transparent);
+  --replicas-hover: color-mix(
+    in oklab,
+    oklch(0.792 0.209 151.711) 40%,
+    transparent
+  );
 }
 
 .dark {
-  --replicas-hover: color-mix(in oklab, oklch(0.792 0.209 151.711) 25%, transparent);
+  --replicas-hover: color-mix(
+    in oklab,
+    oklch(0.792 0.209 151.711) 25%,
+    transparent
+  );
 }
 
 @theme inline {
@@ -78,4 +106,51 @@
 @theme inline {
   --color-movie-carousel-button: var(--movie-carousel-button);
   --color-movie-carousel-button-hover: var(--movie-carousel-button-hover);
+}
+
+/* Trip */
+/* MapLibre paints the route lines, so the map reads these tokens as computed colors */
+:root,
+.light {
+  --trip-route: var(--sapphire-600);
+  --trip-route-foreground: var(--pearl);
+  --trip-route-muted: color-mix(in oklab, var(--granite-500) 55%, transparent);
+  --trip-stay: var(--quartz-600);
+  --trip-stay-foreground: var(--pearl);
+  --trip-stay-muted: color-mix(in oklab, var(--quartz-500) 45%, transparent);
+}
+
+.dark {
+  --trip-route: var(--sapphire-400);
+  --trip-route-foreground: var(--granite-950);
+  --trip-route-muted: color-mix(in oklab, var(--granite-400) 45%, transparent);
+  --trip-stay: var(--quartz-400);
+  --trip-stay-foreground: var(--granite-950);
+  --trip-stay-muted: color-mix(in oklab, var(--quartz-400) 40%, transparent);
+}
+
+@theme inline {
+  --color-trip-route: var(--trip-route);
+  --color-trip-route-foreground: var(--trip-route-foreground);
+  --color-trip-route-muted: var(--trip-route-muted);
+  --color-trip-stay: var(--trip-stay);
+  --color-trip-stay-foreground: var(--trip-stay-foreground);
+  --color-trip-stay-muted: var(--trip-stay-muted);
+}
+
+/* The card goes above the pins and the map buttons. The map root isolates it from the page. */
+.trip-map-popup {
+  z-index: 10;
+}
+
+/* The stop card draws its own surface with tokens, so remove the MapLibre popup box and tip */
+.trip-map-popup .maplibregl-popup-content {
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.trip-map-popup .maplibregl-popup-tip {
+  display: none;
 }

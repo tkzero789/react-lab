@@ -28,6 +28,13 @@ export const incomeInput = v.object({
   type: v.literal("income"),
 })
 
+export const linkInput = v.object({
+  url: v.string(),
+  label: v.optional(v.string()),
+  /* Without an emoji, the client shows an icon for the kind of site */
+  emoji: v.optional(v.string()),
+})
+
 /* A file in Convex storage, or a link to a file that another site hosts */
 export const fileSourceInput = v.union(
   v.object({ kind: v.literal("upload"), storageId: v.id("_storage") }),
@@ -37,6 +44,16 @@ export const fileSourceInput = v.union(
     /* The client detects the type when the user adds the link. The server cannot check it. */
     contentType: v.optional(v.string()),
   })
+)
+
+export const transportInput = v.union(
+  v.literal("walk"),
+  v.literal("motorbike"),
+  v.literal("car"),
+  v.literal("bus"),
+  v.literal("train"),
+  v.literal("boat"),
+  v.literal("plane")
 )
 
 export default defineSchema({
@@ -121,6 +138,63 @@ export default defineSchema({
     name: v.string(),
     monthlyLimitCents: v.optional(v.number()),
   }).index("by_user", ["userId"]),
+
+  trips: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    note: v.optional(v.string()),
+    links: v.array(linkInput),
+    /* Optional because trips from before this field have no value */
+    food: v.optional(v.array(linkInput)),
+  }).index("by_user", ["userId"]),
+  /* The trip dates come from its days, so the trip stores no date range */
+  tripDays: defineTable({
+    userId: v.id("users"),
+    tripId: v.id("trips"),
+    /* A local date as YYYY-MM-DD. A trip date has no time zone. */
+    date: v.string(),
+    title: v.optional(v.string()),
+    note: v.optional(v.string()),
+    links: v.array(linkInput),
+    /* Planned spend in whole VND. The actual spend is the sum of the stop costs. */
+    budget: v.optional(v.number()),
+  }).index("by_trip_and_date", ["tripId", "date"]),
+  tripStops: defineTable({
+    userId: v.id("users"),
+    tripId: v.id("trips"),
+    dayId: v.id("tripDays"),
+    /* Position in the day. The values only need to sort, not to be consecutive. */
+    order: v.number(),
+    name: v.string(),
+    location: v.string(),
+    coordinates: v.optional(coordinatesInput),
+    /* The pin only places the stop on the trip map. This link opens the exact place in Google Maps for directions. */
+    mapsUrl: v.optional(v.string()),
+    /* How the traveler gets here from the previous stop */
+    transport: v.optional(transportInput),
+    /* Whole VND */
+    cost: v.optional(v.number()),
+    note: v.optional(v.string()),
+    links: v.array(linkInput),
+    /* Optional because stops from before this field have no value */
+    attachments: v.optional(v.array(fileSourceInput)),
+    thumbnail: v.optional(fileSourceInput),
+  })
+    .index("by_day_and_order", ["dayId", "order"])
+    .index("by_trip", ["tripId"]),
+  /* A stay is not a stop, so it has no visit order */
+  tripStays: defineTable({
+    userId: v.id("users"),
+    tripId: v.id("trips"),
+    name: v.string(),
+    location: v.optional(v.string()),
+    /* The map pin for the location. Typed text has no pin. */
+    coordinates: v.optional(coordinatesInput),
+    note: v.optional(v.string()),
+    links: v.array(linkInput),
+    /* Without dayIds, the stay covers every day, also the days that the user adds later */
+    dayIds: v.optional(v.array(v.id("tripDays"))),
+  }).index("by_trip", ["tripId"]),
 
   /* The union lets only an expense have a budget and a payment method */
   transactions: defineTable(

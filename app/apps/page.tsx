@@ -34,6 +34,10 @@ const apps = [
     title: "Finance",
     href: "/apps/finance",
   },
+  {
+    title: "Trip",
+    href: "/apps/trip",
+  },
 ]
 
 export default async function AppsPage() {

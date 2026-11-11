@@ -1,0 +1,241 @@
+/* Trips with their days, stops, and stays, and the input checks that all trip modules share */
+
+import { ConvexError, v, type Infer } from "convex/values"
+import type { Doc, Id } from "./_generated/dataModel"
+import {
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server"
+import { linkInput } from "./schema"
+import { isSingleEmoji } from "./emoji"
+import { deleteFiles, resolveFileSources, uploadIds } from "./files"
+import { cleanUrl } from "./urls"
+import { getCurrentUserId } from "./users"
+import {
+  MAX_COST,
+  MAX_FOOD_LINKS,
+  MAX_LINKS,
+  MAX_NAME_LENGTH,
+  MAX_NOTE_LENGTH,
+  MAX_TRIPS,
+} from "../types/trip"
+
+type Link = Infer<typeof linkInput>
+
+export async function requireUserId(ctx: QueryCtx | MutationCtx) {
+  const userId = await getCurrentUserId(ctx)
+  if (!userId) throw new ConvexError("Not authenticated")
+  return userId
+}
+
+export async function getOwnTrip(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  id: Id<"trips">
+) {
+  const trip = await ctx.db.get(id)
+  if (!trip || trip.userId !== userId) {
+    throw new ConvexError("Trip not found")
+  }
+  return trip
+}
+
+export function cleanName(value: string, label: string) {
+  const name = value.trim()
+  if (!name || name.length > MAX_NAME_LENGTH) {
+    throw new ConvexError(`${label} must be 1 to ${MAX_NAME_LENGTH} characters`)
+  }
+  return name
+}
+
+/* An empty note removes the field */
+export function cleanNote(value: string) {
+  const note = value.trim()
+  if (note.length > MAX_NOTE_LENGTH) {
+    throw new ConvexError(`A note can have up to ${MAX_NOTE_LENGTH} characters`)
+  }
+  return note || undefined
+}
+
+/* Null removes the amount */
+export function cleanAmount(value: number | null) {
+  if (value === null) return undefined
+  if (!Number.isInteger(value) || value < 0 || value > MAX_COST) {
+    throw new ConvexError("An amount must be a whole number of dong")
+  }
+  return value
+}
+
+export function cleanLinks(links: Link[], max = MAX_LINKS) {
+  if (links.length > max) {
+    throw new ConvexError(`You can add up to ${max} links`)
+  }
+  return links.map((link) => {
+    const label = link.label?.trim().slice(0, MAX_NAME_LENGTH)
+    if (link.emoji && !isSingleEmoji(link.emoji)) {
+      throw new ConvexError("A link emoji must be one emoji")
+    }
+    return {
+      url: cleanUrl(link.url),
+      label: label || undefined,
+      emoji: link.emoji || undefined,
+    }
+  })
+}
+
+export async function deleteStop(ctx: MutationCtx, stop: Doc<"tripStops">) {
+  await deleteFiles(
+    ctx,
+    uploadIds([...(stop.attachments ?? []), stop.thumbnail])
+  )
+  await ctx.db.delete(stop._id)
+}
+
+async function listDays(ctx: QueryCtx, tripId: Id<"trips">) {
+  return await ctx.db
+    .query("tripDays")
+    .withIndex("by_trip_and_date", (q) => q.eq("tripId", tripId))
+    .collect()
+}
+
+async function listStops(ctx: QueryCtx, tripId: Id<"trips">) {
+  return await ctx.db
+    .query("tripStops")
+    .withIndex("by_trip", (q) => q.eq("tripId", tripId))
+    .collect()
+}
+
+export async function listStays(ctx: QueryCtx, tripId: Id<"trips">) {
+  return await ctx.db
+    .query("tripStays")
+    .withIndex("by_trip", (q) => q.eq("tripId", tripId))
+    .collect()
+}
+
+export const list = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getCurrentUserId(ctx)
+    if (!userId) return []
+
+    const trips = await ctx.db
+      .query("trips")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .collect()
+
+    return await Promise.all(
+      trips.map(async (trip) => {
+        const days = await listDays(ctx, trip._id)
+        const stops = await listStops(ctx, trip._id)
+        return {
+          _id: trip._id,
+          _creationTime: trip._creationTime,
+          name: trip.name,
+          startDate: days[0]?.date ?? null,
+          endDate: days.at(-1)?.date ?? null,
+          dayCount: days.length,
+          stopCount: stops.length,
+        }
+      })
+    )
+  },
+})
+
+/* Null tells the client that the trip is gone, for example after a delete on the other client */
+export const get = query({
+  args: { id: v.id("trips") },
+  handler: async (ctx, { id }) => {
+    const userId = await getCurrentUserId(ctx)
+    if (!userId) return null
+
+    const trip = await ctx.db.get(id)
+    if (!trip || trip.userId !== userId) return null
+
+    const days = await listDays(ctx, id)
+    const stops = await Promise.all(
+      (await listStops(ctx, id)).map(async (stop) => {
+        const [thumbnailFile] = await resolveFileSources(
+          ctx,
+          stop.thumbnail ? [stop.thumbnail] : []
+        )
+        return {
+          ...stop,
+          files: await resolveFileSources(ctx, stop.attachments ?? []),
+          thumbnailFile: thumbnailFile ?? null,
+        }
+      })
+    )
+    stops.sort((a, b) => a.order - b.order)
+    const stays = await listStays(ctx, id)
+
+    return {
+      ...trip,
+      food: trip.food ?? [],
+      stays,
+      days: days.map((day) => ({
+        ...day,
+        stops: stops.filter((stop) => stop.dayId === day._id),
+      })),
+    }
+  },
+})
+
+export const create = mutation({
+  args: { name: v.string() },
+  handler: async (ctx, { name }) => {
+    const userId = await requireUserId(ctx)
+
+    const trips = await ctx.db
+      .query("trips")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .collect()
+    if (trips.length >= MAX_TRIPS) {
+      throw new ConvexError(`You can have up to ${MAX_TRIPS} trips`)
+    }
+
+    return await ctx.db.insert("trips", {
+      userId,
+      name: cleanName(name, "Trip name"),
+      links: [],
+    })
+  },
+})
+
+/* Every field is optional, so an autosave sends only the field that changed */
+export const update = mutation({
+  args: {
+    id: v.id("trips"),
+    name: v.optional(v.string()),
+    note: v.optional(v.string()),
+    links: v.optional(v.array(linkInput)),
+    food: v.optional(v.array(linkInput)),
+  },
+  handler: async (ctx, { id, name, note, links, food }) => {
+    const userId = await requireUserId(ctx)
+    await getOwnTrip(ctx, userId, id)
+
+    const patch: Partial<Doc<"trips">> = {}
+    if (name !== undefined) patch.name = cleanName(name, "Trip name")
+    if (note !== undefined) patch.note = cleanNote(note)
+    if (links !== undefined) patch.links = cleanLinks(links)
+    if (food !== undefined) patch.food = cleanLinks(food, MAX_FOOD_LINKS)
+    await ctx.db.patch(id, patch)
+  },
+})
+
+export const remove = mutation({
+  args: { id: v.id("trips") },
+  handler: async (ctx, { id }) => {
+    const userId = await requireUserId(ctx)
+    await getOwnTrip(ctx, userId, id)
+
+    for (const stop of await listStops(ctx, id)) await deleteStop(ctx, stop)
+    for (const stay of await listStays(ctx, id)) {
+      await ctx.db.delete(stay._id)
+    }
+    for (const day of await listDays(ctx, id)) await ctx.db.delete(day._id)
+    await ctx.db.delete(id)
+  },
+})

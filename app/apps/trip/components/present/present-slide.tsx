@@ -1,0 +1,393 @@
+"use client"
+
+/* Slide content of the presentation: the trip overview and one slide for each day */
+
+import {
+  BanknoteIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ExternalLinkIcon,
+  MapPinIcon,
+  MapPinOffIcon,
+} from "lucide-react"
+import { useReducedMotion } from "motion/react"
+import React from "react"
+import AttachmentField from "@/components/attachments/attachment-field"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
+import BudgetMeter from "../budget-meter"
+import { LinkList } from "../links-field"
+import StopImage from "../stop-image"
+import { formatDay, formatLongDay, formatRange } from "../../lib/dates"
+import { formatVnd, sumCosts } from "../../lib/money"
+import { useProvinceNames } from "../../lib/provinces"
+import type { Day, Stop, TripDetail } from "../../types"
+
+export function OverviewSlide({
+  trip,
+  onOpenDay,
+}: {
+  trip: TripDetail
+  onOpenDay: (index: number) => void
+}) {
+  const stops = trip.days.flatMap((day) => day.stops)
+  const total = sumCosts(stops)
+  const provinces = useProvinceNames(trip.days)
+  const range = formatRange(
+    trip.days[0]?.date ?? null,
+    trip.days.at(-1)?.date ?? null
+  )
+
+  return (
+    <article className="mx-auto flex max-w-2xl flex-col gap-8 py-8 md:py-12">
+      <header className="flex flex-col gap-3">
+        {range ? (
+          <p className="text-sm font-medium text-muted-foreground">{range}</p>
+        ) : null}
+        <h2 className="text-3xl font-semibold tracking-tight text-balance md:text-4xl">
+          {trip.name}
+        </h2>
+        <p className="text-muted-foreground">
+          {[
+            trip.days.length === 1 ? "1 day" : `${trip.days.length} days`,
+            stops.length === 1 ? "1 stop" : `${stops.length} stops`,
+            total > 0 ? formatVnd(total) : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        <ProvinceList names={provinces} />
+      </header>
+
+      {trip.note ? <Note text={trip.note} /> : null}
+      <LinkList links={trip.links} />
+
+      <ol className="flex flex-col gap-1">
+        {trip.days.map((day, index) => (
+          <li key={day._id}>
+            <button
+              type="button"
+              onClick={() => onOpenDay(index)}
+              className="flex w-full pressable items-center gap-3 rounded-md px-3 py-2.5 text-left outline-none hover:bg-button-ghost-hover focus-visible:ring-2 focus-visible:ring-ring active:bg-button-ghost-hover"
+            >
+              <span className="w-14 shrink-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                Day {index + 1}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate font-medium">
+                  {day.title || formatDay(day.date)}
+                </span>
+                <span className="truncate text-sm text-muted-foreground">
+                  {day.title ? `${formatDay(day.date)} · ` : null}
+                  {day.stops.length > 0
+                    ? day.stops.map((stop) => stop.name).join(" → ")
+                    : "No stops"}
+                </span>
+              </span>
+              <ChevronRightIcon
+                className="size-4 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
+            </button>
+          </li>
+        ))}
+      </ol>
+    </article>
+  )
+}
+
+export function DaySlide({
+  day,
+  number,
+  selectedStopId,
+  onOpenStop,
+}: {
+  day: Day
+  number: number
+  /* The stop that the user clicked on the map */
+  selectedStopId: Stop["_id"] | null
+  onOpenStop: (id: Stop["_id"]) => void
+}) {
+  const reduceMotion = useReducedMotion()
+  const total = sumCosts(day.stops)
+  const days = React.useMemo(() => [day], [day])
+  const provinces = useProvinceNames(days)
+
+  React.useEffect(() => {
+    if (!selectedStopId) return
+    document
+      .querySelector(`[data-slide-stop="${selectedStopId}"]`)
+      ?.scrollIntoView({
+        block: "nearest",
+        behavior: reduceMotion ? "auto" : "smooth",
+      })
+  }, [selectedStopId, reduceMotion])
+
+  return (
+    <article className="mx-auto flex max-w-2xl flex-col gap-6 py-8 md:py-10">
+      <header className="flex flex-col gap-2">
+        <p className="text-sm font-medium text-muted-foreground">
+          Day {number} · {formatLongDay(day.date)}
+        </p>
+        <h2 className="text-2xl font-semibold tracking-tight text-balance md:text-3xl">
+          {day.title || formatDay(day.date)}
+        </h2>
+        <ProvinceList names={provinces} />
+        {day.budget !== undefined ? (
+          <BudgetMeter
+            spent={total}
+            budget={day.budget}
+            className="mt-1 max-w-sm"
+          />
+        ) : total > 0 ? (
+          <p className="text-muted-foreground tabular-nums">
+            {formatVnd(total)}
+          </p>
+        ) : null}
+      </header>
+
+      {day.note ? <Note text={day.note} /> : null}
+      <LinkList links={day.links} />
+
+      {day.stops.length > 0 ? (
+        <ol className="flex flex-col">
+          {day.stops.map((stop, index) => {
+            const isLast = index === day.stops.length - 1
+            const isSelected = stop._id === selectedStopId
+            return (
+              <li
+                key={stop._id}
+                data-slide-stop={stop._id}
+                aria-current={isSelected ? "true" : undefined}
+                className={cn("relative", !isLast && "pb-5")}
+              >
+                {/* The line runs from the center of the thumbnail to the next stop, like the route on the map */}
+                {!isLast ? (
+                  <span
+                    aria-hidden
+                    className="absolute top-18 bottom-0 left-9 w-px bg-border"
+                  />
+                ) : null}
+
+                {/* Equal padding and negative margin, so the highlight does not move the content */}
+                <div
+                  className={cn(
+                    "group/stop relative -mx-3 -my-2 flex pressable items-start gap-4 rounded-md px-3 py-2",
+                    isSelected
+                      ? "bg-muted"
+                      : "hover:bg-button-ghost-hover active:bg-button-ghost-hover"
+                  )}
+                >
+                  {/* The cover button must get the click, so the thumbnail does not take pointer events */}
+                  <div className="pointer-events-none relative size-18 shrink-0">
+                    <StopImage
+                      file={stop.thumbnailFile}
+                      sizes="72px"
+                      className={cn(
+                        "size-full rounded-md",
+                        !stop.thumbnailFile?.url && "border"
+                      )}
+                    />
+                    {/* The number links the stop to its pin on the map. The ring cuts it out of the thumbnail, so it matches the row color. */}
+                    <span
+                      className={cn(
+                        "absolute -top-1.5 -left-1.5 flex size-6 items-center justify-center rounded-full text-xs font-medium tabular-nums ring-2",
+                        stop.coordinates
+                          ? "bg-trip-route text-trip-route-foreground"
+                          : "border bg-muted text-muted-foreground",
+                        isSelected
+                          ? "ring-muted"
+                          : "ring-popover group-hover/stop:ring-button-ghost-hover group-active/stop:ring-button-ghost-hover"
+                      )}
+                    >
+                      {index + 1}
+                    </span>
+                  </div>
+
+                  <div className="flex min-h-18 min-w-0 flex-1 flex-col justify-center gap-1">
+                    <h3 className="font-medium">
+                      {/* The button covers the card, so a click anywhere opens the stop. A button cannot hold the links, so it does not wrap the card. */}
+                      <button
+                        type="button"
+                        data-stop-open
+                        onClick={() => onOpenStop(stop._id)}
+                        className="text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                      >
+                        {stop.name}
+                      </button>
+                    </h3>
+                    {stop.location ? (
+                      <p className="truncate text-sm text-muted-foreground">
+                        {stop.location}
+                      </p>
+                    ) : (
+                      <p className="flex items-center gap-1 text-sm text-muted-foreground">
+                        <MapPinOffIcon className="size-3.5" aria-hidden />
+                        No location
+                      </p>
+                    )}
+                    {stop.note ? <Note text={stop.note} small /> : null}
+                    {/* Positioned after the cover button, so the links stay above it and get the click */}
+                    <div className="relative empty:hidden">
+                      <LinkList links={stop.links} />
+                    </div>
+                  </div>
+
+                  <ChevronRightIcon
+                    className="size-4 shrink-0 self-center text-muted-foreground"
+                    aria-hidden
+                  />
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+      ) : (
+        <p className="text-muted-foreground">No stops planned for this day.</p>
+      )}
+    </article>
+  )
+}
+
+export function StopDetail({
+  stop,
+  number,
+  stopCount,
+  dayNumber,
+  onBack,
+}: {
+  stop: Stop
+  number: number
+  stopCount: number
+  dayNumber: number
+  onBack: () => void
+}) {
+  return (
+    <article className="mx-auto flex max-w-2xl flex-col gap-6 py-6 md:py-8">
+      <Button
+        variant="ghost"
+        size="sm"
+        data-stop-back
+        onClick={onBack}
+        className="-ml-2.5 self-start"
+      >
+        <ChevronLeftIcon data-icon="inline-start" />
+        Back to day {dayNumber}
+      </Button>
+
+      <StopImage
+        file={stop.thumbnailFile}
+        sizes="(min-width: 768px) 42rem, 100vw"
+        iconClassName="size-7"
+        className={cn(
+          "aspect-video rounded-md",
+          !stop.thumbnailFile?.url && "border"
+        )}
+      />
+
+      <header className="flex flex-col gap-2.5">
+        <p className="text-sm font-medium text-muted-foreground">
+          Day {dayNumber} · Stop {number} of {stopCount}
+        </p>
+        <div className="flex items-start gap-3">
+          {/* The same mark as the map pin, so the user can find the stop on the map */}
+          <span
+            aria-hidden
+            className={cn(
+              "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-medium tabular-nums",
+              stop.coordinates
+                ? "bg-trip-route text-trip-route-foreground"
+                : "bg-muted text-muted-foreground ring-1 ring-border"
+            )}
+          >
+            {number}
+          </span>
+          <h2 className="text-2xl font-semibold tracking-tight text-balance md:text-3xl">
+            {stop.name}
+          </h2>
+        </div>
+      </header>
+
+      <div className="flex flex-col gap-3 border-b pb-5 text-base">
+        <div className="flex items-center justify-between gap-4">
+          {stop.location ? (
+            <p className="flex min-w-0 items-center gap-2.5">
+              <MapPinIcon
+                className="size-4.5 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
+              <span className="min-w-0">{stop.location}</span>
+            </p>
+          ) : (
+            <p className="flex items-center gap-2.5 text-muted-foreground">
+              <MapPinOffIcon className="size-4.5 shrink-0" aria-hidden />
+              No location
+            </p>
+          )}
+          {stop.mapsUrl ? (
+            <Button
+              variant="outline"
+              size="sm"
+              nativeButton={false}
+              render={
+                <a href={stop.mapsUrl} target="_blank" rel="noreferrer" />
+              }
+            >
+              Google Maps
+              <ExternalLinkIcon data-icon="inline-end" />
+            </Button>
+          ) : null}
+        </div>
+        {stop.cost ? (
+          <p className="flex items-center gap-2.5">
+            <BanknoteIcon
+              className="size-4.5 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="sr-only">Cost: </span>
+            <span className="tabular-nums">{formatVnd(stop.cost)}</span>
+          </p>
+        ) : null}
+      </div>
+
+      {stop.note ? <Note text={stop.note} /> : null}
+      <LinkList links={stop.links} />
+
+      {stop.files.length > 0 ? (
+        <AttachmentField
+          files={stop.files}
+          readOnly
+          size="large"
+          openInNewTab
+        />
+      ) : null}
+    </article>
+  )
+}
+
+function ProvinceList({ names }: { names: string[] }) {
+  if (names.length === 0) return null
+  return (
+    <ul aria-label="Provinces" className="flex flex-wrap gap-1.5">
+      {names.map((name) => (
+        <li key={name}>
+          <Badge variant="muted">{name}</Badge>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Note({ text, small = false }: { text: string; small?: boolean }) {
+  return (
+    <p
+      className={cn(
+        "whitespace-pre-line text-muted-foreground",
+        small ? "text-sm" : "text-base"
+      )}
+    >
+      {text}
+    </p>
+  )
+}

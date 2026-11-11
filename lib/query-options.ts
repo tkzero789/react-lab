@@ -1,9 +1,16 @@
 import { convexQuery } from "@convex-dev/react-query"
 import { api } from "@/convex/_generated/api"
+import type { Id } from "@/convex/_generated/dataModel"
 
 // `convexQuery` returns a complete { queryKey, queryFn, gcTime } object derived
 // from the Convex function reference + args — no hand-written keys needed.
 export const todoQueries = {
   list: () => convexQuery(api.todos.list, {}),
   lists: () => convexQuery(api.todoLists.list, {}),
+}
+
+export const tripQueries = {
+  list: () => convexQuery(api.trips.list, {}),
+  get: (id: Id<"trips"> | null) =>
+    convexQuery(api.trips.get, id ? { id } : "skip"),
 }

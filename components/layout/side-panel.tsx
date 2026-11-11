@@ -19,6 +19,15 @@ type Props = {
   children: React.ReactNode
 }
 
+/* dnd-kit marks the handle of the item in a drag with aria-pressed */
+function isKeyboardDrag(target: EventTarget | null) {
+  return (
+    target instanceof Element &&
+    target.closest('[aria-roledescription="sortable"][aria-pressed="true"]') !==
+      null
+  )
+}
+
 export default function SidePanel({
   side,
   label,
@@ -42,7 +51,21 @@ export default function SidePanel({
   }
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet
+      open={open}
+      onOpenChange={(next, details) => {
+        /* Escape cancels a keyboard drag in the panel. The same key must not also close the sheet. */
+        if (
+          !next &&
+          details.reason === "escape-key" &&
+          isKeyboardDrag(details.event.target)
+        ) {
+          details.cancel()
+          return
+        }
+        onOpenChange(next)
+      }}
+    >
       {/* The default close button covers the top row of the panel content */}
       <SheetContent
         side={side}

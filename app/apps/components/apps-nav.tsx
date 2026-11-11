@@ -6,6 +6,7 @@ import {
   Dumbbell,
   Film,
   ListChecks,
+  Plane,
   ShoppingBasket,
   Wallet,
 } from "lucide-react"
@@ -20,6 +21,7 @@ const apps: NavItem[] = [
   { name: "Grocery", url: "/apps/grocery", icon: ShoppingBasket },
   { name: "Workout", url: "/apps/workout", icon: Dumbbell },
   { name: "Finance", url: "/apps/finance", icon: Wallet },
+  { name: "Trip", url: "/apps/trip", icon: Plane },
 ]
 
 export default function AppsNav() {

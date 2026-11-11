@@ -11,6 +11,7 @@
 import type * as auth from "../auth.js";
 import type * as budgets from "../budgets.js";
 import type * as dishes from "../dishes.js";
+import type * as emoji from "../emoji.js";
 import type * as exercises from "../exercises.js";
 import type * as files from "../files.js";
 import type * as http from "../http.js";
@@ -32,6 +33,7 @@ declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   budgets: typeof budgets;
   dishes: typeof dishes;
+  emoji: typeof emoji;
   exercises: typeof exercises;
   files: typeof files;
   http: typeof http;

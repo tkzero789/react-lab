@@ -3,11 +3,9 @@
 import { ConvexError, v } from "convex/values"
 import type { Doc, Id } from "./_generated/dataModel"
 import { mutation, query, type QueryCtx } from "./_generated/server"
+import { isSingleEmoji } from "./emoji"
 import { getCurrentUserId } from "./users"
 import { LIST_EMOJI, MAX_LIST_NAME_LENGTH, MAX_LISTS } from "../types/todo"
-
-/* Build the regex at runtime because the web tsconfig target does not allow the v flag */
-const SINGLE_EMOJI = new RegExp("^\\p{RGI_Emoji}$", "v")
 
 export async function getOwnList(
   ctx: QueryCtx,
@@ -35,7 +33,7 @@ function cleanName(value: string, otherLists: Doc<"todoLists">[]) {
 }
 
 function cleanEmoji(value: string) {
-  if (!SINGLE_EMOJI.test(value)) {
+  if (!isSingleEmoji(value)) {
     throw new ConvexError("List emoji must be one emoji")
   }
   return value

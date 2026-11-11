@@ -1,4 +1,4 @@
-/* Place search, reverse lookup, browser position, and recent locations for the todo location fields */
+/* Place search, reverse lookup, and browser position for the location fields. Photon covers the world. Vietmap covers Vietnam. */
 
 import { useDebouncedValue } from "@/hooks/use-debounced-value"
 import {
@@ -7,17 +7,24 @@ import {
   skipToken,
   useQuery,
 } from "@tanstack/react-query"
-import { Todo } from "./types"
 
 /* Photon is a free OpenStreetMap geocoder. It needs no API key, but its public server asks for fair use. */
 const PHOTON_URL = "https://photon.komoot.io"
 const MAX_RESULTS = 8
-const MAX_RECENT = 6
 export const MIN_SEARCH_LENGTH = 2
 
-export type Coordinates = NonNullable<Todo["coordinates"]>
+/* Vietmap has house numbers and the new administrative units that OpenStreetMap does not have. Its proxy route keeps the API key on the server. */
+const VIETMAP_URL = "/api/vietmap"
 
-/* The location text and the pin that a todo saves */
+/* A rough box around Vietnam. It also covers parts of its neighbors, so an empty Vietmap result falls back to Photon. */
+const VIETNAM_BOUNDS = { south: 8.1, north: 23.4, west: 102.1, east: 109.5 }
+
+/* These letters occur in Vietnamese but not in other Latin-script languages */
+const VIETNAMESE_LETTERS = /[ăđơư\u1EA0-\u1EF9]/i
+
+export type Coordinates = { latitude: number; longitude: number }
+
+/* The location text and the pin that a record saves */
 export type LocationValue = {
   location: string
   coordinates: Coordinates | null
@@ -27,8 +34,33 @@ export type PlaceSuggestion = Coordinates & {
   id: string
   name: string
   detail: string
-  /* The text that the todo saves */
+  /* The text that the record saves */
   value: string
+}
+
+/* A Vietmap search result has no coordinates. resolvePlace gets them when the user chooses it. */
+export type UnresolvedPlace = Omit<
+  PlaceSuggestion,
+  "latitude" | "longitude"
+> & {
+  refId: string
+}
+
+export type SearchResult = PlaceSuggestion | UnresolvedPlace
+
+type VietmapResult = {
+  ref_id: string
+  name: string
+  address: string
+}
+
+type VietmapPlace = {
+  name: string
+  address: string
+  hs_num?: string
+  street?: string
+  lat: number
+  lng: number
 }
 
 type PhotonProperties = {
@@ -109,7 +141,55 @@ async function fetchPhoton(
   )
 }
 
-function searchPlaces(term: string, near: Coordinates | null) {
+function isInVietnam({ latitude, longitude }: Coordinates) {
+  const { south, north, west, east } = VIETNAM_BOUNDS
+  return (
+    latitude >= south &&
+    latitude <= north &&
+    longitude >= west &&
+    longitude <= east
+  )
+}
+
+async function fetchVietmap<T>(
+  endpoint: string,
+  params: Record<string, string | number>
+) {
+  const query = new URLSearchParams(
+    Object.entries(params).map(([key, value]) => [key, String(value)])
+  )
+  const response = await fetch(`${VIETMAP_URL}/${endpoint}?${query}`)
+  if (!response.ok) throw new Error(`Place search error ${response.status}`)
+  return (await response.json()) as T
+}
+
+/* Vietnamese addresses already end with the ward and the province, so the saved text keeps them */
+function fromVietmap(
+  { name, address }: { name: string; address: string },
+  id: string
+) {
+  return {
+    id,
+    name,
+    detail: address,
+    value: [name, address].filter(Boolean).join(", "),
+  }
+}
+
+async function searchVietmap(term: string, near: Coordinates | null) {
+  const results = await fetchVietmap<VietmapResult[]>("autocomplete", {
+    text: term,
+    ...(near ? { focus: `${near.latitude},${near.longitude}` } : {}),
+  })
+  return results.slice(0, MAX_RESULTS).map(
+    (item): UnresolvedPlace => ({
+      ...fromVietmap(item, item.ref_id),
+      refId: item.ref_id,
+    })
+  )
+}
+
+function searchPhoton(term: string, near: Coordinates | null) {
   return fetchPhoton("/api", {
     q: term,
     limit: MAX_RESULTS,
@@ -118,7 +198,63 @@ function searchPlaces(term: string, near: Coordinates | null) {
   })
 }
 
+/* Photon still answers when Vietmap fails or finds nothing, such as for a place abroad */
+async function searchPlaces(
+  term: string,
+  near: Coordinates | null
+): Promise<SearchResult[]> {
+  if (VIETNAMESE_LETTERS.test(term) || (near && isInVietnam(near))) {
+    const places = await searchVietmap(term, near).catch(() => [])
+    if (places.length > 0) return places
+  }
+  return searchPhoton(term, near)
+}
+
+/* For a full typed address, Vietmap repeats the typed text as the name. The house number and the street are clean. */
+function cleanVietmapName({ name, hs_num, street }: VietmapPlace) {
+  const houseAndStreet = [hs_num, street].filter(Boolean).join(" ")
+  return hs_num && street && name.startsWith(houseAndStreet)
+    ? houseAndStreet
+    : name
+}
+
+export async function resolvePlace(
+  result: SearchResult
+): Promise<PlaceSuggestion> {
+  if (!("refId" in result)) return result
+  const place = await fetchVietmap<VietmapPlace>("place", {
+    refid: result.refId,
+  })
+  return {
+    ...fromVietmap(
+      { name: cleanVietmapName(place), address: place.address },
+      result.id
+    ),
+    latitude: place.lat,
+    longitude: place.lng,
+  }
+}
+
+async function findVietmapAddress(point: Coordinates) {
+  const [place] = await fetchVietmap<(VietmapResult & VietmapPlace)[]>(
+    "reverse",
+    { lat: point.latitude, lng: point.longitude }
+  ).catch(() => [])
+  return place
+    ? {
+        ...fromVietmap(place, place.ref_id),
+        latitude: place.lat,
+        longitude: place.lng,
+      }
+    : null
+}
+
 async function findAddress(point: Coordinates) {
+  const vietmapPlace = isInVietnam(point)
+    ? await findVietmapAddress(point)
+    : null
+  if (vietmapPlace) return vietmapPlace
+
   const [place] = await fetchPhoton("/reverse", {
     lat: point.latitude,
     lon: point.longitude,
@@ -151,7 +287,7 @@ async function getLastPosition(): Promise<Coordinates | null> {
 export const placeQueries = {
   lastPosition: () =>
     queryOptions({
-      queryKey: ["todo", "last-position"],
+      queryKey: ["places", "last-position"],
       queryFn: getLastPosition,
       staleTime: 15 * 60_000,
     }),
@@ -159,13 +295,7 @@ export const placeQueries = {
   search: (term: string, near: Coordinates | null | undefined) => {
     const point = near ? roundForSearch(near) : near
     return queryOptions({
-      queryKey: [
-        "todo",
-        "place-search",
-        term,
-        point?.latitude,
-        point?.longitude,
-      ],
+      queryKey: ["places", "search", term, point?.latitude, point?.longitude],
       queryFn:
         term.length >= MIN_SEARCH_LENGTH && point !== undefined
           ? () => searchPlaces(term, point)
@@ -177,7 +307,7 @@ export const placeQueries = {
   address: (near: Coordinates | null) => {
     const point = near ? roundForAddress(near) : null
     return queryOptions({
-      queryKey: ["todo", "place-address", point?.latitude, point?.longitude],
+      queryKey: ["places", "address", point?.latitude, point?.longitude],
       queryFn: point ? () => findAddress(point) : skipToken,
       staleTime: Infinity,
     })
@@ -221,18 +351,4 @@ export async function getCurrentPosition() {
 /* Google Maps also finds a place from coordinates in this form */
 export function formatCoordinates({ latitude, longitude }: Coordinates) {
   return `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
-}
-
-/* Newest first, without duplicates */
-export function recentLocations(todos: Todo[]): LocationValue[] {
-  const seen = new Set<string>()
-  return [...todos]
-    .sort((a, b) => b._creationTime - a._creationTime)
-    .flatMap((todo) => {
-      const location = todo.location.trim()
-      if (!location || seen.has(location)) return []
-      seen.add(location)
-      return [{ location, coordinates: todo.coordinates ?? null }]
-    })
-    .slice(0, MAX_RECENT)
 }

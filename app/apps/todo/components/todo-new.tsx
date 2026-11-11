@@ -23,7 +23,7 @@ import TodoAttachmentGrid from "./todo-attachment-grid"
 import TodoDateField from "./todo-date-field"
 import TodoListField from "./todo-list-field"
 import TodoLocationField from "./todo-location-field"
-import { LocationValue } from "../places"
+import type { LocationValue } from "@/lib/places"
 import { List } from "../types"
 
 type DraftFile = {

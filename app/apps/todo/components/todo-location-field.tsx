@@ -1,48 +1,19 @@
 "use client"
 
-/* Location field for the todo panels. A click opens the map dialog. */
+/* Location field for the todo panels that offers recent todo locations */
 
-import { MapPinIcon } from "lucide-react"
+import { useQuery } from "@tanstack/react-query"
 import React from "react"
-import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
-import { type LocationValue } from "../places"
-import TodoLocationDialog from "./todo-location-dialog"
+import LocationField from "@/components/map/location-field"
+import { todoQueries } from "@/lib/query-options"
+import { recentLocations } from "../locations"
 
-type Props = {
-  id: string
-  value: LocationValue
-  onChange: (value: LocationValue) => void
-}
-
-export default function TodoLocationField({ id, value, onChange }: Props) {
-  const [open, setOpen] = React.useState(false)
-
-  function pick(next: LocationValue) {
-    const isSame =
-      next.location === value.location &&
-      next.coordinates?.latitude === value.coordinates?.latitude &&
-      next.coordinates?.longitude === value.coordinates?.longitude
-    if (!isSame) onChange(next)
-  }
-
-  return (
-    <>
-      <Button
-        id={id}
-        variant="input"
-        onClick={() => setOpen(true)}
-        className={cn("w-full", open && "ring ring-ring")}
-      >
-        <MapPinIcon data-icon="inline-start" />
-        <span className="truncate">{value.location || "No location"}</span>
-      </Button>
-      <TodoLocationDialog
-        open={open}
-        onOpenChange={setOpen}
-        value={value}
-        onPick={pick}
-      />
-    </>
-  )
+export default function TodoLocationField(
+  props: Omit<React.ComponentProps<typeof LocationField>, "recent">
+) {
+  const { data: recent = [] } = useQuery({
+    ...todoQueries.list(),
+    select: recentLocations,
+  })
+  return <LocationField {...props} recent={recent} />
 }

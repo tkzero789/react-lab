@@ -1,6 +1,6 @@
 "use client"
 
-/* Dialog that picks a todo location on a map */
+/* Dialog that picks a location on a map */
 
 import { useQuery } from "@tanstack/react-query"
 import dynamic from "next/dynamic"
@@ -10,10 +10,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { placeQueries, type LocationValue } from "../places"
+import { placeQueries, type LocationValue } from "@/lib/places"
 
 /* The map library is large, so it loads only when the dialog opens */
-const TodoLocationPicker = dynamic(() => import("./todo-location-picker"), {
+const LocationPicker = dynamic(() => import("./location-picker"), {
   ssr: false,
   loading: () => <PickerFallback />,
 })
@@ -22,13 +22,15 @@ type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
   value: LocationValue
+  recent: LocationValue[]
   onPick: (value: LocationValue) => void
 }
 
-export default function TodoLocationDialog({
+export default function LocationDialog({
   open,
   onOpenChange,
   value,
+  recent,
   onPick,
 }: Props) {
   const start = useQuery({ ...placeQueries.lastPosition(), enabled: open })
@@ -45,9 +47,10 @@ export default function TodoLocationDialog({
           <DialogTitle>Choose on map</DialogTitle>
         </DialogHeader>
         {isReady ? (
-          <TodoLocationPicker
+          <LocationPicker
             initial={value}
             start={start.data ?? null}
+            recent={recent}
             onPick={(next) => {
               onPick(next)
               onOpenChange(false)

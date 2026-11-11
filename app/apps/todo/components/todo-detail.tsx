@@ -32,7 +32,7 @@ import TodoAttachments from "./todo-attachments"
 import TodoDateField from "./todo-date-field"
 import TodoListField from "./todo-list-field"
 import TodoLocationField from "./todo-location-field"
-import { Coordinates } from "../places"
+import type { Coordinates } from "@/lib/places"
 import { List, Todo } from "../types"
 
 type TodoPatch = {

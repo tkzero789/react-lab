@@ -12,7 +12,6 @@ import {
   type ViewStateChangeEvent,
 } from "@vis.gl/react-maplibre"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { setWorkerUrl } from "maplibre-gl"
 import {
   ClockIcon,
   LocateFixedIcon,
@@ -41,36 +40,23 @@ import { DialogFooter } from "@/components/ui/dialog"
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
-import { useTheme } from "@/components/theme/theme-provider"
-import { todoQueries } from "@/lib/query-options"
 import { toast } from "@/lib/toast"
 import {
   formatCoordinates,
   getCurrentPosition,
   MIN_SEARCH_LENGTH,
   placeQueries,
-  recentLocations,
+  resolvePlace,
   usePlaceSearch,
   type Coordinates,
   type LocationValue,
   type PlaceSuggestion,
-} from "../places"
+  type SearchResult,
+} from "@/lib/places"
+import MapAttribution from "./map-attribution"
+import MapButton from "./map-button"
+import { useMapStyle } from "./map-style"
 
-/* MapLibre looks for its worker next to its own module. The bundler moves that module, so give the URL of the emitted worker file. */
-setWorkerUrl(
-  new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href
-)
-
-/* OpenFreeMap serves OpenStreetMap tiles with no API key. The tile.openstreetmap.org policy does not allow app use. */
-const MAP_STYLES = {
-  light: "https://tiles.openfreemap.org/styles/liberty",
-  dark: "https://tiles.openfreemap.org/styles/dark",
-}
 const STREET_ZOOM = 16
 /* Below this zoom, one click covers too much ground to name one place */
 const MIN_PICK_ZOOM = 12
@@ -83,7 +69,7 @@ type SearchItem = {
   detail?: string
   value: LocationValue
   /* An item with a place moves the pin. An item without one saves its text at once. */
-  place: PlaceSuggestion | null
+  place: SearchResult | null
 }
 
 type SearchGroup = {
@@ -94,13 +80,20 @@ type SearchGroup = {
 
 type Props = {
   initial: LocationValue
-  /* The last known position of the user, for a todo without a pin */
+  /* The last known position of the user, for a record without a pin */
   start: Coordinates | null
+  /* Locations to offer before the user types */
+  recent: LocationValue[]
   onPick: (value: LocationValue) => void
 }
 
-export default function TodoLocationPicker({ initial, start, onPick }: Props) {
-  const { resolvedTheme } = useTheme()
+export default function LocationPicker({
+  initial,
+  start,
+  recent,
+  onPick,
+}: Props) {
+  const mapStyle = useMapStyle()
   const mapRef = React.useRef<MapRef>(null)
   const searchRef = React.useRef<HTMLDivElement>(null)
 
@@ -131,10 +124,6 @@ export default function TodoLocationPicker({ initial, start, onPick }: Props) {
     query,
     view?.center ?? initial.coordinates ?? start
   )
-  const { data: recent = [] } = useQuery({
-    ...todoQueries.list(),
-    select: recentLocations,
-  })
 
   const groups: SearchGroup[] = (
     query
@@ -164,10 +153,13 @@ export default function TodoLocationPicker({ initial, start, onPick }: Props) {
                     detail: place.detail,
                     value: {
                       location: place.value,
-                      coordinates: {
-                        latitude: place.latitude,
-                        longitude: place.longitude,
-                      },
+                      coordinates:
+                        "refId" in place
+                          ? null
+                          : {
+                              latitude: place.latitude,
+                              longitude: place.longitude,
+                            },
                     },
                     place,
                   }))
@@ -218,10 +210,21 @@ export default function TodoLocationPicker({ initial, start, onPick }: Props) {
     flyTo(point, Math.max(mapRef.current?.getZoom() ?? 0, STREET_ZOOM))
   }
 
+  const resolve = useMutation({
+    mutationFn: resolvePlace,
+    onError: (error) => toast.error(error.message),
+  })
+
   function chooseItem(item: SearchItem) {
     setText("")
-    if (item.place) placePin(item.place, item.place)
-    else onPick(item.value)
+    if (!item.place) {
+      onPick(item.value)
+      return
+    }
+    /* A callback of mutate runs for the last call only, so a slow earlier result cannot move the pin */
+    resolve.mutate(item.place, {
+      onSuccess: (place) => placePin(place, place),
+    })
   }
 
   function onMapClick(event: MapLayerMouseEvent) {
@@ -282,9 +285,7 @@ export default function TodoLocationPicker({ initial, start, onPick }: Props) {
         <MapView
           ref={mapRef}
           initialViewState={initialViewState}
-          mapStyle={
-            resolvedTheme === "dark" ? MAP_STYLES.dark : MAP_STYLES.light
-          }
+          mapStyle={mapStyle}
           attributionControl={false}
           /* A double click fires two clicks, so it moves the pin before it zooms. The buttons and the wheel zoom. */
           doubleClickZoom={false}
@@ -398,16 +399,7 @@ export default function TodoLocationPicker({ initial, start, onPick }: Props) {
           </ButtonGroup>
         </div>
 
-        {/* The OpenStreetMap license requires visible attribution */}
-        <div className="absolute bottom-2 left-2 flex gap-1.5 rounded-xs bg-background px-1.5 py-0.5 text-xs text-muted-foreground">
-          <Attribution href="https://openfreemap.org">OpenFreeMap</Attribution>
-          <Attribution href="https://www.openmaptiles.org">
-            © OpenMapTiles
-          </Attribution>
-          <Attribution href="https://www.openstreetmap.org/copyright">
-            © OpenStreetMap
-          </Attribution>
-        </div>
+        <MapAttribution />
       </div>
 
       <DialogFooter className="flex-wrap items-center justify-end border-t">
@@ -437,13 +429,14 @@ export default function TodoLocationPicker({ initial, start, onPick }: Props) {
         </div>
         {initial.location ? (
           <Button
-            variant="ghost-destructive"
+            variant="ghost"
             onClick={() => onPick({ location: "", coordinates: null })}
           >
             Remove
           </Button>
         ) : null}
-        <Button disabled={!place} onClick={submit}>
+        <Button disabled={!place || resolve.isPending} onClick={submit}>
+          {resolve.isPending ? <Spinner data-icon="inline-start" /> : null}
           Use this location
         </Button>
       </DialogFooter>
@@ -459,46 +452,5 @@ function ItemText({ title, detail }: { title: string; detail?: string }) {
         <span className="truncate text-xs text-muted-foreground">{detail}</span>
       ) : null}
     </span>
-  )
-}
-
-function MapButton({
-  label,
-  ...props
-}: React.ComponentProps<typeof Button> & { label: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label={label}
-            className="shadow-md"
-            {...props}
-          />
-        }
-      />
-      <TooltipContent side="left">{label}</TooltipContent>
-    </Tooltip>
-  )
-}
-
-function Attribution({
-  href,
-  children,
-}: {
-  href: string
-  children: React.ReactNode
-}) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer"
-      className="hover:text-foreground active:text-foreground"
-    >
-      {children}
-    </a>
   )
 }

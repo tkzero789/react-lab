@@ -6,7 +6,7 @@ import { internal } from "../_generated/api"
 import { httpAction } from "../_generated/server"
 import { hashSecret } from "./crypto"
 import { OAUTH_SCOPE, oauthUrls } from "./oauth"
-import { CORS_HEADERS } from "./oauthHttp"
+import { CORS_HEADERS } from "./cors"
 import { registerTripTools, SERVER_INSTRUCTIONS } from "./tools"
 
 /* The resource_metadata link starts the OAuth sign-in in the client (RFC 9728) */

@@ -3,6 +3,7 @@
 import { internal } from "../_generated/api"
 import { httpAction } from "../_generated/server"
 import { MAX_MCP_TOKEN_NAME_LENGTH } from "../../types/mcp"
+import { CORS_HEADERS } from "./cors"
 import { hashSecret, pkceChallenge, randomSecret } from "./crypto"
 import {
   ACCESS_TOKEN_TTL_S,
@@ -12,17 +13,9 @@ import {
   oauthUrls,
   redirectWith,
 } from "./oauth"
+import { rateLimit } from "./rateLimit"
 
 const MAX_REDIRECT_URIS = 10
-
-/* Browser clients, such as MCP Inspector, call these endpoints from another origin. The endpoints use bearer tokens, not cookies, so any origin is safe. */
-export const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers":
-    "Authorization, Content-Type, MCP-Protocol-Version, Mcp-Session-Id, Last-Event-ID",
-  "Access-Control-Expose-Headers": "WWW-Authenticate, Mcp-Session-Id",
-}
 
 function json(body: unknown, status = 200, headers: HeadersInit = {}) {
   return Response.json(body, {
@@ -110,6 +103,9 @@ export const authorizationServerMetadata = httpAction(async () => {
 
 /* RFC 7591 dynamic client registration. Claude and ChatGPT register themselves here before the first sign-in. */
 export const register = httpAction(async (ctx, request) => {
+  const limited = await rateLimit(ctx, request, "oauthRegister")
+  if (limited) return limited
+
   let body: unknown
   try {
     body = await request.json()
@@ -195,6 +191,9 @@ export const register = httpAction(async (ctx, request) => {
 })
 
 export const authorize = httpAction(async (ctx, request) => {
+  const limited = await rateLimit(ctx, request, "oauthAuthorize")
+  if (limited) return limited
+
   const params = new URL(request.url).searchParams
   const clientId = params.get("client_id")
   if (!clientId) return errorPage("The request has no client_id.")
@@ -277,6 +276,9 @@ function readClientCredentials(request: Request, form: URLSearchParams) {
 }
 
 export const token = httpAction(async (ctx, request) => {
+  const limited = await rateLimit(ctx, request, "oauthToken")
+  if (limited) return limited
+
   const form = new URLSearchParams(await request.text())
   const credentials = readClientCredentials(request, form)
   const client = credentials

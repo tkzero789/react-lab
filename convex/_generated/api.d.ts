@@ -17,10 +17,12 @@ import type * as exercises from "../exercises.js";
 import type * as files from "../files.js";
 import type * as http from "../http.js";
 import type * as ingredients from "../ingredients.js";
+import type * as mcp_cors from "../mcp/cors.js";
 import type * as mcp_crypto from "../mcp/crypto.js";
 import type * as mcp_http from "../mcp/http.js";
 import type * as mcp_oauth from "../mcp/oauth.js";
 import type * as mcp_oauthHttp from "../mcp/oauthHttp.js";
+import type * as mcp_rateLimit from "../mcp/rateLimit.js";
 import type * as mcp_tokens from "../mcp/tokens.js";
 import type * as mcp_tools from "../mcp/tools.js";
 import type * as mcp_trips from "../mcp/trips.js";
@@ -52,10 +54,12 @@ declare const fullApi: ApiFromModules<{
   files: typeof files;
   http: typeof http;
   ingredients: typeof ingredients;
+  "mcp/cors": typeof mcp_cors;
   "mcp/crypto": typeof mcp_crypto;
   "mcp/http": typeof mcp_http;
   "mcp/oauth": typeof mcp_oauth;
   "mcp/oauthHttp": typeof mcp_oauthHttp;
+  "mcp/rateLimit": typeof mcp_rateLimit;
   "mcp/tokens": typeof mcp_tokens;
   "mcp/tools": typeof mcp_tools;
   "mcp/trips": typeof mcp_trips;
@@ -101,4 +105,5 @@ export declare const internal: FilterApi<
 export declare const components: {
   betterAuth: import("@convex-dev/better-auth/_generated/component.js").ComponentApi<"betterAuth">;
   migrations: import("@convex-dev/migrations/_generated/component.js").ComponentApi<"migrations">;
+  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
 };

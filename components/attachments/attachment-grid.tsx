@@ -11,6 +11,16 @@ import {
 } from "lucide-react"
 import React from "react"
 import { formatBytes, useFileUpload } from "@/app/hooks/use-file-upload"
+import {
+  Attachment as AttachmentTile,
+  AttachmentAction,
+  AttachmentActions,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from "@/components/ui/attachment"
 import { Spinner } from "@/components/ui/spinner"
 import { toast } from "@/lib/toast"
 import { hostOf } from "@/lib/url"
@@ -28,6 +38,8 @@ export type Attachment = {
   /* A link has no size, because nothing downloads it */
   size?: number
   isLink?: boolean
+  /* Only a draft has a name. Convex storage does not keep the file name. */
+  name?: string
 }
 
 type Props = {
@@ -152,6 +164,7 @@ export default function AttachmentGrid({
       : "Or add a link to a file or an image",
     linkPlaceholder: imageOnly ? "Paste an image link" : "Paste a link",
   }
+  const mediaClass = isLarge ? "aspect-4/3" : undefined
 
   return (
     <div className="flex flex-col gap-2">
@@ -171,7 +184,7 @@ export default function AttachmentGrid({
           "grid gap-2 rounded-md transition-shadow",
           isLarge
             ? "grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]"
-            : "grid-cols-[repeat(auto-fill,5rem)]",
+            : "grid-cols-[repeat(auto-fill,7rem)]",
           isDragging &&
             isEditable &&
             "ring-2 ring-ring ring-offset-4 ring-offset-background"
@@ -183,65 +196,65 @@ export default function AttachmentGrid({
               ? `${label} ${index + 1} of ${attachments.length}`
               : label
           ).toLowerCase()
-          const icon = <TileIcon item={item} />
-          const preview =
-            item.contentType?.startsWith("image/") && item.url ? (
-              <FileImage
-                src={item.url}
-                isLink={item.isLink ?? false}
-                fallback={icon}
-                alt=""
-                fill
-                sizes={isLarge ? "(min-width: 768px) 14rem, 50vw" : "80px"}
-                className="object-cover"
-              />
-            ) : (
-              icon
-            )
-          const tileClass = cn(
-            "relative flex items-center justify-center overflow-hidden rounded-md border bg-muted text-muted-foreground",
-            isLarge ? "aspect-4/3" : "aspect-square"
-          )
-          const openClass = cn(
-            tileClass,
-            "w-full pressable outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          const { title, description } = tileText(item)
+          const icon = item.isLink ? <LinkIcon /> : <FileTextIcon />
+          const isImage = Boolean(
+            item.contentType?.startsWith("image/") && item.url
           )
 
           return (
-            <div key={item.id} className="group/tile relative">
-              {!item.url ? (
-                <div className={tileClass}>{preview}</div>
-              ) : openInNewTab ? (
-                <a
-                  href={item.url}
-                  target="_blank"
-                  rel="noreferrer"
+            <AttachmentTile
+              key={item.id}
+              orientation="vertical"
+              className={TILE_CLASS}
+            >
+              <AttachmentMedia
+                variant={isImage ? "image" : "icon"}
+                className={mediaClass}
+              >
+                {isImage && item.url ? (
+                  <FileImage
+                    src={item.url}
+                    isLink={item.isLink ?? false}
+                    fallback={icon}
+                    alt=""
+                    fill
+                    sizes={isLarge ? "(min-width: 768px) 14rem, 50vw" : "112px"}
+                  />
+                ) : (
+                  icon
+                )}
+              </AttachmentMedia>
+              <AttachmentContent>
+                <AttachmentTitle>{title}</AttachmentTitle>
+                {description ? (
+                  <AttachmentDescription>{description}</AttachmentDescription>
+                ) : null}
+              </AttachmentContent>
+              {!item.url ? null : openInNewTab ? (
+                <AttachmentTrigger
                   aria-label={`Open ${itemLabel}`}
-                  className={openClass}
-                >
-                  {preview}
-                </a>
+                  render={
+                    <a href={item.url} target="_blank" rel="noreferrer" />
+                  }
+                />
               ) : (
-                <button
-                  type="button"
+                <AttachmentTrigger
                   aria-label={`View ${itemLabel}`}
                   onClick={() => {
                     setViewerStartId(item.id)
                     setIsViewerOpen(true)
                   }}
-                  className={openClass}
-                >
-                  {preview}
-                </button>
+                />
               )}
               {isEditable ? (
-                <div className="absolute top-1 right-1 flex gap-1">
+                <AttachmentActions>
                   {onReplace && onReplaceLink ? (
                     <AddFilePopover
                       {...popoverLabels}
                       render={
-                        <button
-                          type="button"
+                        <AttachmentAction
+                          variant="outline"
                           aria-label={`Change ${itemLabel}`}
                           className={TILE_ACTION_CLASS}
                         />
@@ -249,69 +262,90 @@ export default function AttachmentGrid({
                       onUpload={() => openReplaceDialog(item.id)}
                       onAddLink={(url) => onReplaceLink(item.id, url)}
                     >
-                      <RefreshCwIcon className="size-3.5" />
+                      <RefreshCwIcon />
                     </AddFilePopover>
                   ) : onReplace ? (
-                    <button
-                      type="button"
+                    <AttachmentAction
+                      variant="outline"
                       aria-label={`Change ${itemLabel}`}
                       onClick={() => openReplaceDialog(item.id)}
                       className={TILE_ACTION_CLASS}
                     >
-                      <RefreshCwIcon className="size-3.5" />
-                    </button>
+                      <RefreshCwIcon />
+                    </AttachmentAction>
                   ) : null}
                   {onRemove ? (
-                    <button
-                      type="button"
+                    <AttachmentAction
+                      variant="outline"
                       aria-label={`Remove ${itemLabel}`}
                       onClick={() => onRemove(item.id)}
                       className={TILE_ACTION_CLASS}
                     >
-                      <XIcon className="size-3.5" />
-                    </button>
+                      <XIcon />
+                    </AttachmentAction>
                   ) : null}
-                </div>
+                </AttachmentActions>
               ) : null}
-            </div>
+            </AttachmentTile>
           )
         })}
 
         {Array.from({ length: pendingCount }, (_, index) => (
-          <div
+          <AttachmentTile
             key={`pending-${index}`}
-            className={cn(
-              "flex items-center justify-center rounded-md border bg-muted",
-              isLarge ? "aspect-4/3" : "aspect-square"
-            )}
+            state="uploading"
+            orientation="vertical"
+            className={TILE_CLASS}
           >
-            <Spinner />
-          </div>
+            <AttachmentMedia className={mediaClass}>
+              <Spinner className="size-6" />
+            </AttachmentMedia>
+            <AttachmentContent>
+              <AttachmentTitle>Uploading</AttachmentTitle>
+            </AttachmentContent>
+          </AttachmentTile>
         ))}
 
-        {canAdd && onAddLink ? (
-          <AddFilePopover
-            {...popoverLabels}
-            render={<button type="button" className={ADD_TILE_CLASS} />}
-            onUpload={openAddDialog}
-            onAddLink={addLink}
+        {canAdd ? (
+          <AttachmentTile
+            state="idle"
+            orientation="vertical"
+            className={TILE_CLASS}
           >
-            <PlusIcon className="size-4" />
-            Add
-          </AddFilePopover>
-        ) : canAdd ? (
-          <button
-            type="button"
-            onClick={openAddDialog}
-            className={ADD_TILE_CLASS}
-          >
-            <PlusIcon className="size-4" />
-            Add
-          </button>
+            <AttachmentMedia
+              className={cn("text-muted-foreground", mediaClass)}
+            >
+              <PlusIcon />
+            </AttachmentMedia>
+            <AttachmentContent>
+              <AttachmentTitle>Add {noun}</AttachmentTitle>
+              <AttachmentDescription>Or drop here</AttachmentDescription>
+            </AttachmentContent>
+            {onAddLink ? (
+              <AddFilePopover
+                {...popoverLabels}
+                render={<AttachmentTrigger aria-label={`Add ${noun}`} />}
+                onUpload={openAddDialog}
+                onAddLink={addLink}
+              >
+                {null}
+              </AddFilePopover>
+            ) : (
+              <AttachmentTrigger
+                aria-label={`Add ${noun}`}
+                onClick={openAddDialog}
+              />
+            )}
+          </AttachmentTile>
         ) : null}
-        {/* The hook ignores a drop when the input is disabled */}
+        {/* The hook ignores a drop when the input is disabled. The add tile is the keyboard path, so the input takes no focus. */}
         {readOnly ? null : (
-          <input {...getInputProps()} disabled={disabled} className="sr-only" />
+          <input
+            {...getInputProps()}
+            disabled={disabled}
+            tabIndex={-1}
+            className="sr-only"
+          />
         )}
       </div>
       {/* React events bubble through a portal. Stay outside the drop target, or a drag in the dialog reaches its handlers. */}
@@ -328,12 +362,12 @@ export default function AttachmentGrid({
   )
 }
 
-const ADD_TILE_CLASS =
-  "flex aspect-square pressable flex-col items-center justify-center gap-1 rounded-md border border-dashed border-ring text-xs font-medium text-muted-foreground outline-none hover:bg-button-ghost-hover focus-visible:ring-2 focus-visible:ring-ring active:bg-button-ghost-hover"
+/* The grid sets the tile width, so override the fixed widths of the vertical tile */
+const TILE_CLASS = "w-full has-data-[slot=attachment-content]:w-full"
 
 /* An open popover takes the focus out of the tile, so the popup state keeps its trigger on screen */
 const TILE_ACTION_CLASS =
-  "flex size-6 pressable items-center justify-center rounded-full bg-background text-foreground opacity-0 shadow-sm transition-opacity outline-none group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 group-active/tile:opacity-100 hover:bg-button-outline-hover focus-visible:ring-2 focus-visible:ring-ring active:bg-button-outline-hover data-popup-open:opacity-100"
+  "rounded-full shadow-sm opacity-0 transition-opacity group-focus-within/attachment:opacity-100 group-hover/attachment:opacity-100 group-active/attachment:opacity-100 data-popup-open:opacity-100"
 
 /* Short names for common types. A long MIME subtype does not fit in a tile. */
 const TYPE_LABELS: Record<string, string> = {
@@ -342,33 +376,32 @@ const TYPE_LABELS: Record<string, string> = {
   "application/zip": "ZIP",
 }
 
+const MEDIA_LABELS: Record<string, string> = {
+  image: "Image",
+  video: "Video",
+  audio: "Audio",
+}
+
 function typeLabel(contentType: string | undefined) {
   if (!contentType) return null
   const known = TYPE_LABELS[contentType]
   if (known) return known
-  const subtype = contentType.split("/")[1] ?? ""
-  return /^[a-z0-9]{2,4}$/i.test(subtype) ? subtype.toUpperCase() : null
+  const [type = "", subtype = ""] = contentType.split("/")
+  if (/^[a-z0-9]{2,4}$/i.test(subtype)) return subtype.toUpperCase()
+  return MEDIA_LABELS[type] ?? null
 }
 
-function TileIcon({ item }: { item: Attachment }) {
-  if (item.isLink && item.url) {
-    return (
-      <span className="flex w-full min-w-0 flex-col items-center gap-1 px-1.5">
-        <LinkIcon className="size-5" />
-        <span className="w-full truncate text-center text-xs">
-          {hostOf(item.url)}
-        </span>
-      </span>
-    )
-  }
+function tileText(item: Attachment) {
   const type = typeLabel(item.contentType)
-  return (
-    <span className="flex flex-col items-center gap-1 text-xs">
-      <FileTextIcon className="size-5" />
-      {type ? <span className="font-medium">{type}</span> : null}
-      {item.size !== undefined ? (
-        <span>{formatBytes(item.size, 1)}</span>
-      ) : null}
-    </span>
-  )
+  if (item.isLink && item.url) {
+    return {
+      title: item.name ?? hostOf(item.url),
+      description: type ? `${type} link` : "Link",
+    }
+  }
+  return {
+    title: item.name ?? type ?? "File",
+    description:
+      item.size !== undefined ? formatBytes(item.size, 1) : undefined,
+  }
 }

@@ -7,7 +7,6 @@ import { linkInput } from "./schema"
 import {
   cleanAmount,
   cleanLinks,
-  cleanName,
   cleanNote,
   deleteStop,
   getOwnTrip,
@@ -97,14 +96,12 @@ export const update = mutation({
   args: {
     id: v.id("tripDays"),
     date: v.optional(v.string()),
-    /* An empty string removes the title */
-    title: v.optional(v.string()),
     note: v.optional(v.string()),
     links: v.optional(v.array(linkInput)),
     /* Null removes the budget */
     budget: v.optional(v.union(v.number(), v.null())),
   },
-  handler: async (ctx, { id, date, title, note, links, budget }) => {
+  handler: async (ctx, { id, date, note, links, budget }) => {
     const userId = await requireUserId(ctx)
     const day = await getOwnDay(ctx, userId, id)
 
@@ -115,9 +112,6 @@ export const update = mutation({
         throw new ConvexError("This trip already has a day on that date")
       }
       patch.date = date
-    }
-    if (title !== undefined) {
-      patch.title = title.trim() ? cleanName(title, "Day title") : undefined
     }
     if (note !== undefined) patch.note = cleanNote(note)
     if (links !== undefined) patch.links = cleanLinks(links)

@@ -28,6 +28,8 @@ type Props = Omit<
   onChange: (date: Date) => void
   placeholder?: string
   presets?: DatePreset[]
+  /* The month that the calendar opens on when no date is selected */
+  defaultMonth?: Date
 }
 
 export default function DatePicker({
@@ -35,6 +37,7 @@ export default function DatePicker({
   onChange,
   placeholder = "Pick a date",
   presets,
+  defaultMonth,
   className,
   ...props
 }: Props) {
@@ -69,7 +72,7 @@ export default function DatePicker({
           mode="single"
           showOutsideDays={false}
           selected={value}
-          defaultMonth={value}
+          defaultMonth={value ?? defaultMonth}
           onSelect={select}
         />
         {presets && presets.length > 0 && (

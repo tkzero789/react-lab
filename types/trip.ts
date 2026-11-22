@@ -30,7 +30,16 @@ export type Transport = (typeof TRANSPORTS)[number]
 /* ISO dates sort in date order as plain strings */
 export const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
+/* The value format of a time input, without seconds */
+export const TIME_PATTERN = /^\d{2}:\d{2}$/
+
 export const MAX_STAYS = 30
 
 /* Food places are a list of links, so this limit replaces MAX_LINKS for them */
 export const MAX_FOOD_LINKS = 30
+
+/* A leg usually has a ticket and a booking, so it needs fewer links than a stop */
+export const MAX_LEG_LINKS = 5
+
+/* An LLM summary of a long trip is a few thousand characters. A Convex document can hold 1 MB. */
+export const MAX_SUMMARY_LENGTH = 20_000

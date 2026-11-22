@@ -155,6 +155,7 @@ function draftTile(item: DraftAttachment): Attachment {
         url: item.url,
         contentType: item.file.type,
         size: item.file.size,
+        name: item.file.name,
       }
     : {
         id: item.id,

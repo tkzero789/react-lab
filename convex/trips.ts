@@ -8,21 +8,62 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server"
-import { linkInput } from "./schema"
+import { linkInput, transportInput } from "./schema"
 import { isSingleEmoji } from "./emoji"
 import { deleteFiles, resolveFileSources, uploadIds } from "./files"
 import { cleanUrl } from "./urls"
 import { getCurrentUserId } from "./users"
 import {
+  DATE_PATTERN,
   MAX_COST,
   MAX_FOOD_LINKS,
+  MAX_LEG_LINKS,
   MAX_LINKS,
   MAX_NAME_LENGTH,
   MAX_NOTE_LENGTH,
+  MAX_SUMMARY_LENGTH,
   MAX_TRIPS,
+  TIME_PATTERN,
 } from "../types/trip"
 
 type Link = Infer<typeof linkInput>
+
+/* Null removes a field. A missing field keeps the saved value. */
+const tripLegPatch = v.object({
+  transport: v.optional(v.union(transportInput, v.null())),
+  date: v.optional(v.union(v.string(), v.null())),
+  time: v.optional(v.union(v.string(), v.null())),
+  links: v.optional(v.array(linkInput)),
+})
+
+/* The server merges the patch, so two quick saves of different fields do not overwrite each other. An empty leg removes the field. */
+function mergeLeg(
+  saved: Doc<"trips">["arrival"],
+  patch: Infer<typeof tripLegPatch>
+) {
+  const leg = { links: [] as Link[], ...saved }
+  if (patch.transport !== undefined) {
+    leg.transport = patch.transport ?? undefined
+  }
+  if (patch.date !== undefined) {
+    if (patch.date !== null && !DATE_PATTERN.test(patch.date)) {
+      throw new ConvexError("A date must be YYYY-MM-DD")
+    }
+    leg.date = patch.date ?? undefined
+  }
+  if (patch.time !== undefined) {
+    if (patch.time !== null && !TIME_PATTERN.test(patch.time)) {
+      throw new ConvexError("A time must be HH:mm")
+    }
+    leg.time = patch.time ?? undefined
+  }
+  if (patch.links !== undefined) {
+    leg.links = cleanLinks(patch.links, MAX_LEG_LINKS)
+  }
+  const isEmpty =
+    !leg.transport && !leg.date && !leg.time && leg.links.length === 0
+  return isEmpty ? undefined : leg
+}
 
 export async function requireUserId(ctx: QueryCtx | MutationCtx) {
   const userId = await getCurrentUserId(ctx)
@@ -57,6 +98,17 @@ export function cleanNote(value: string) {
     throw new ConvexError(`A note can have up to ${MAX_NOTE_LENGTH} characters`)
   }
   return note || undefined
+}
+
+/* An empty summary removes the field */
+function cleanSummary(value: string) {
+  const summary = value.trim()
+  if (summary.length > MAX_SUMMARY_LENGTH) {
+    throw new ConvexError(
+      `A summary can have up to ${MAX_SUMMARY_LENGTH.toLocaleString("en-US")} characters`
+    )
+  }
+  return summary || undefined
 }
 
 /* Null removes the amount */
@@ -211,16 +263,25 @@ export const update = mutation({
     note: v.optional(v.string()),
     links: v.optional(v.array(linkInput)),
     food: v.optional(v.array(linkInput)),
+    arrival: v.optional(tripLegPatch),
+    departure: v.optional(tripLegPatch),
+    summary: v.optional(v.string()),
   },
-  handler: async (ctx, { id, name, note, links, food }) => {
+  handler: async (
+    ctx,
+    { id, name, note, links, food, arrival, departure, summary }
+  ) => {
     const userId = await requireUserId(ctx)
-    await getOwnTrip(ctx, userId, id)
+    const trip = await getOwnTrip(ctx, userId, id)
 
     const patch: Partial<Doc<"trips">> = {}
     if (name !== undefined) patch.name = cleanName(name, "Trip name")
     if (note !== undefined) patch.note = cleanNote(note)
     if (links !== undefined) patch.links = cleanLinks(links)
     if (food !== undefined) patch.food = cleanLinks(food, MAX_FOOD_LINKS)
+    if (arrival) patch.arrival = mergeLeg(trip.arrival, arrival)
+    if (departure) patch.departure = mergeLeg(trip.departure, departure)
+    if (summary !== undefined) patch.summary = cleanSummary(summary)
     await ctx.db.patch(id, patch)
   },
 })

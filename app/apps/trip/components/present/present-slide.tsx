@@ -15,10 +15,12 @@ import React from "react"
 import AttachmentField from "@/components/attachments/attachment-field"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Markdown } from "@/components/ui/markdown"
 import { cn } from "@/lib/utils"
 import BudgetMeter from "../budget-meter"
 import { LinkList } from "../links-field"
 import StopImage from "../stop-image"
+import TripLegSummary from "../trip-leg-summary"
 import { formatDay, formatLongDay, formatRange } from "../../lib/dates"
 import { formatVnd, sumCosts } from "../../lib/money"
 import { useProvinceNames } from "../../lib/provinces"
@@ -63,36 +65,63 @@ export function OverviewSlide({
       {trip.note ? <Note text={trip.note} /> : null}
       <LinkList links={trip.links} />
 
-      <ol className="flex flex-col gap-1">
-        {trip.days.map((day, index) => (
-          <li key={day._id}>
-            <button
-              type="button"
-              onClick={() => onOpenDay(index)}
-              className="flex w-full pressable items-center gap-3 rounded-md px-3 py-2.5 text-left outline-none hover:bg-button-ghost-hover focus-visible:ring-2 focus-visible:ring-ring active:bg-button-ghost-hover"
-            >
-              <span className="w-14 shrink-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                Day {index + 1}
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-medium">
-                  {day.title || formatDay(day.date)}
+      {/* Arrival and departure frame the days, so the list reads in trip order */}
+      <div className="flex flex-col gap-1">
+        {trip.arrival ? (
+          <TripLegSummary
+            kind="arrival"
+            leg={trip.arrival}
+            variant="slide"
+            className="px-3 py-2.5"
+          />
+        ) : null}
+        <ol className="flex flex-col gap-1">
+          {trip.days.map((day, index) => (
+            <li key={day._id}>
+              <button
+                type="button"
+                onClick={() => onOpenDay(index)}
+                className="flex w-full pressable items-center gap-3 rounded-md px-3 py-2.5 text-left outline-none hover:bg-button-ghost-hover focus-visible:ring-2 focus-visible:ring-ring active:bg-button-ghost-hover"
+              >
+                <span className="w-14 shrink-0 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                  Day {index + 1}
                 </span>
-                <span className="truncate text-sm text-muted-foreground">
-                  {day.title ? `${formatDay(day.date)} · ` : null}
-                  {day.stops.length > 0
-                    ? day.stops.map((stop) => stop.name).join(" → ")
-                    : "No stops"}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-medium">
+                    {formatDay(day.date)}
+                  </span>
+                  <span className="truncate text-sm text-muted-foreground">
+                    {day.stops.length > 0
+                      ? day.stops.map((stop) => stop.name).join(" → ")
+                      : "No stops"}
+                  </span>
                 </span>
-              </span>
-              <ChevronRightIcon
-                className="size-4 shrink-0 text-muted-foreground"
-                aria-hidden
-              />
-            </button>
-          </li>
-        ))}
-      </ol>
+                <ChevronRightIcon
+                  className="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+              </button>
+            </li>
+          ))}
+        </ol>
+        {trip.departure ? (
+          <TripLegSummary
+            kind="departure"
+            leg={trip.departure}
+            variant="slide"
+            className="px-3 py-2.5"
+          />
+        ) : null}
+      </div>
+    </article>
+  )
+}
+
+export function SummarySlide({ summary }: { summary: string }) {
+  return (
+    <article className="mx-auto flex max-w-2xl flex-col gap-4 py-8 md:py-10">
+      <p className="text-sm font-medium text-muted-foreground">Summary</p>
+      <Markdown className="text-base">{summary}</Markdown>
     </article>
   )
 }
@@ -128,10 +157,10 @@ export function DaySlide({
     <article className="mx-auto flex max-w-2xl flex-col gap-6 py-8 md:py-10">
       <header className="flex flex-col gap-2">
         <p className="text-sm font-medium text-muted-foreground">
-          Day {number} · {formatLongDay(day.date)}
+          Day {number}
         </p>
         <h2 className="text-2xl font-semibold tracking-tight text-balance md:text-3xl">
-          {day.title || formatDay(day.date)}
+          {formatLongDay(day.date)}
         </h2>
         <ProvinceList names={provinces} />
         {day.budget !== undefined ? (

@@ -7,11 +7,9 @@ import { useConvexMutation } from "@convex-dev/react-query"
 import { useMutation } from "@tanstack/react-query"
 import { FunctionArgs } from "convex/server"
 import React from "react"
-import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useCommitOnBlur } from "@/hooks/use-commit-on-blur"
 import { toast } from "@/lib/toast"
-import { MAX_NAME_LENGTH } from "@/types/trip"
 import DatePicker from "../../components/date-picker"
 import BudgetMeter from "./budget-meter"
 import CostField from "./cost-field"
@@ -70,11 +68,6 @@ export default function DayPanel({
   /* Show the new date at once. The live query catches up a moment later. */
   const date = isSaving && variables?.date ? variables.date : day.date
 
-  const titleField = useCommitOnBlur(day.title ?? "", (next) => {
-    if (next.trim() === (day.title ?? "")) return false
-    save({ title: next })
-  })
-
   const noteField = useCommitOnBlur(
     day.note ?? "",
     (next) => {
@@ -105,19 +98,6 @@ export default function DayPanel({
               const value = toIsoDate(next)
               if (value !== day.date) save({ date: value })
             }}
-          />
-        </dd>
-
-        <dt className="pt-2 text-sm text-muted-foreground">
-          <label htmlFor={`${id}-title`}>Title</label>
-        </dt>
-        <dd>
-          <Input
-            id={`${id}-title`}
-            placeholder="Such as Old Quarter and Hoan Kiem"
-            maxLength={MAX_NAME_LENGTH}
-            {...titleField}
-            className="h-8"
           />
         </dd>
 

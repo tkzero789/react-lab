@@ -28,7 +28,7 @@ import TripMenu from "./trip-menu"
 import TripNav from "./trip-nav"
 import TripPanel from "./trip-panel"
 import TripPresent from "./present/trip-present"
-import type { Day, Stay, Stop, TripDetail } from "../types"
+import type { Day, Stay, Stop, TripDetail, TripSummary } from "../types"
 
 /* The trip and the selection are in the URL, so a refresh or a shared link opens the same place */
 const TRIP_PARAM = "trip"
@@ -109,17 +109,26 @@ function focusRow(id: string) {
   document.querySelector<HTMLElement>(`[data-row-id="${id}"]`)?.focus()
 }
 
+/* Trips without days have no start date, so they go last. YYYY-MM-DD strings sort as dates. */
+function sortByStartDate(items: TripSummary[]) {
+  return [...items].sort((a, b) => {
+    if (a.startDate === b.startDate) return a._creationTime - b._creationTime
+    if (a.startDate === null) return 1
+    if (b.startDate === null) return -1
+    return a.startDate < b.startDate ? -1 : 1
+  })
+}
+
 export default function TripApp() {
   const { data: trips = [], isPending: isTripsPending } = useQuery({
     ...tripQueries.list(),
-    select: (items) =>
-      [...items].sort((a, b) => b._creationTime - a._creationTime),
+    select: sortByStartDate,
   })
   const searchParams = useSearchParams()
   const isNavInline = useMediaQuery(MIN_WIDTH.md)
   const isDetailInline = useMediaQuery(MIN_WIDTH.xl)
 
-  /* Without a trip in the URL, show the newest trip */
+  /* Without a trip in the URL, show the earliest trip */
   const tripId =
     (searchParams.get(TRIP_PARAM) as Id<"trips"> | null) ??
     trips[0]?._id ??

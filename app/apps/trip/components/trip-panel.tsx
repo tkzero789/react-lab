@@ -1,22 +1,26 @@
 "use client"
 
-/* Side panel with the trip overview, stays, and food links in tabs. Each change saves at once. */
+/* Side panel with the trip overview, travel to and from the trip, stays, food links, and the summary in tabs. Each change saves at once. */
 
 import { api } from "@/convex/_generated/api"
 import { useConvexMutation } from "@convex-dev/react-query"
 import { useMutation } from "@tanstack/react-query"
 import { FunctionArgs } from "convex/server"
+import { CheckIcon, CopyIcon } from "lucide-react"
 import React from "react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { useCommitOnBlur } from "@/hooks/use-commit-on-blur"
 import { toast } from "@/lib/toast"
-import { MAX_FOOD_LINKS } from "@/types/trip"
+import { MAX_FOOD_LINKS, MAX_SUMMARY_LENGTH } from "@/types/trip"
 import BudgetMeter from "./budget-meter"
 import DeleteDialog from "./delete-dialog"
 import LinksField from "./links-field"
-import PanelHeader from "./panel-header"
+import PanelHeader, { IconButton } from "./panel-header"
 import StayList from "./stay-list"
+import TripLegField from "./trip-leg-field"
+import TripLegSummary from "./trip-leg-summary"
+import { tripToMarkdown } from "../lib/export"
 import { formatVnd, sumCosts } from "../lib/money"
 import { useProvinceNames } from "../lib/provinces"
 import type { TripDetail } from "../types"
@@ -30,6 +34,7 @@ type Props = {
 export default function TripPanel({ trip, onClose, onDeleted }: Props) {
   const id = React.useId()
   const [isDeleteOpen, setIsDeleteOpen] = React.useState(false)
+  const [isCopied, setIsCopied] = React.useState(false)
 
   const { mutate: save, mutateAsync: saveAsync } = useMutation({
     mutationFn: useConvexMutation(api.trips.update),
@@ -56,6 +61,15 @@ export default function TripPanel({ trip, onClose, onDeleted }: Props) {
     { multiline: true }
   )
 
+  const summaryField = useCommitOnBlur(
+    trip.summary ?? "",
+    (next) => {
+      if (next.trim() === (trip.summary ?? "")) return false
+      update({ summary: next })
+    },
+    { multiline: true }
+  )
+
   const stops = trip.days.flatMap((day) => day.stops)
   const spent = sumCosts(stops)
   const provinces = useProvinceNames(trip.days)
@@ -64,10 +78,34 @@ export default function TripPanel({ trip, onClose, onDeleted }: Props) {
   const budget = budgetDays.reduce((sum, day) => sum + (day.budget ?? 0), 0)
   const budgetSpent = sumCosts(budgetDays.flatMap((day) => day.stops))
 
+  /* The check icon confirms the copy in place, so the user does not need to read a toast */
+  React.useEffect(() => {
+    if (!isCopied) return
+    const timer = setTimeout(() => setIsCopied(false), 2000)
+    return () => clearTimeout(timer)
+  }, [isCopied])
+
+  async function copyTrip() {
+    try {
+      await navigator.clipboard.writeText(tripToMarkdown(trip, provinces))
+      setIsCopied(true)
+    } catch {
+      toast.error("Could not copy the trip")
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6">
       <PanelHeader
         title="Trip details"
+        actions={
+          <IconButton
+            label={isCopied ? "Copied" : "Copy the trip as Markdown"}
+            onClick={copyTrip}
+          >
+            {isCopied ? <CheckIcon /> : <CopyIcon />}
+          </IconButton>
+        }
         deleteLabel="Delete trip"
         onDelete={() => setIsDeleteOpen(true)}
         onClose={onClose}
@@ -76,6 +114,7 @@ export default function TripPanel({ trip, onClose, onDeleted }: Props) {
       <Tabs defaultValue="overview" className="gap-6">
         <TabsList className="w-full">
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="travel">Travel</TabsTrigger>
           <TabsTrigger value="stays">
             Stays
             <TabCount count={trip.stays.length} />
@@ -84,6 +123,7 @@ export default function TripPanel({ trip, onClose, onDeleted }: Props) {
             Food
             <TabCount count={trip.food.length} />
           </TabsTrigger>
+          <TabsTrigger value="summary">Summary</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="flex flex-col gap-6">
@@ -123,6 +163,20 @@ export default function TripPanel({ trip, onClose, onDeleted }: Props) {
             </div>
           ) : null}
 
+          {trip.arrival || trip.departure ? (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-sm text-muted-foreground">Travel</h3>
+              <div className="flex flex-col gap-3 text-sm">
+                {trip.arrival ? (
+                  <TripLegSummary kind="arrival" leg={trip.arrival} />
+                ) : null}
+                {trip.departure ? (
+                  <TripLegSummary kind="departure" leg={trip.departure} />
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
           <div className="flex flex-col gap-2">
             <label
               htmlFor={`${id}-note`}
@@ -153,6 +207,21 @@ export default function TripPanel({ trip, onClose, onDeleted }: Props) {
           </div>
         </TabsContent>
 
+        <TabsContent value="travel" className="flex flex-col gap-6">
+          <TripLegField
+            tripId={trip._id}
+            kind="arrival"
+            leg={trip.arrival}
+            defaultDate={trip.days[0]?.date}
+          />
+          <TripLegField
+            tripId={trip._id}
+            kind="departure"
+            leg={trip.departure}
+            defaultDate={trip.days.at(-1)?.date}
+          />
+        </TabsContent>
+
         <TabsContent value="stays">
           <StayList trip={trip} />
         </TabsContent>
@@ -167,6 +236,27 @@ export default function TripPanel({ trip, onClose, onDeleted }: Props) {
             links={trip.food}
             max={MAX_FOOD_LINKS}
             onChange={(food) => saveAsync({ id: trip._id, food })}
+          />
+        </TabsContent>
+
+        <TabsContent value="summary" className="flex flex-col gap-3">
+          <p
+            id={`${id}-summary-hint`}
+            className="text-sm text-muted-foreground"
+          >
+            Copy the trip, ask an LLM for a summary, and paste the answer here.
+            Markdown works. Present mode shows it formatted.
+          </p>
+          <label htmlFor={`${id}-summary`} className="sr-only">
+            Summary
+          </label>
+          <Textarea
+            id={`${id}-summary`}
+            aria-describedby={`${id}-summary-hint`}
+            placeholder="## Highlights"
+            maxLength={MAX_SUMMARY_LENGTH}
+            {...summaryField}
+            className="min-h-80 resize-none font-mono text-xs"
           />
         </TabsContent>
       </Tabs>

@@ -637,11 +637,6 @@ function DaySection({
         <span className="shrink-0 text-sm font-medium">
           {formatDay(day.date)}
         </span>
-        {day.title ? (
-          <span className="min-w-0 truncate text-sm text-muted-foreground">
-            {day.title}
-          </span>
-        ) : null}
         {day.links.length > 0 ? (
           <LinkIcon
             aria-label={`${day.links.length} links`}

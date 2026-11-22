@@ -56,6 +56,16 @@ export const transportInput = v.union(
   v.literal("plane")
 )
 
+/* How the traveler gets to the trip or home from it */
+export const tripLegInput = v.object({
+  transport: v.optional(transportInput),
+  /* The date and time are separate, because the user often knows the day before the time. Both are local to the place of the leg end. */
+  date: v.optional(v.string()),
+  /* HH:mm in 24-hour time */
+  time: v.optional(v.string()),
+  links: v.array(linkInput),
+})
+
 export default defineSchema({
   users: defineTable({
     tokenIdentifier: v.optional(v.string()),
@@ -146,6 +156,10 @@ export default defineSchema({
     links: v.array(linkInput),
     /* Optional because trips from before this field have no value */
     food: v.optional(v.array(linkInput)),
+    arrival: v.optional(tripLegInput),
+    departure: v.optional(tripLegInput),
+    /* Markdown that the user pastes from an LLM. A text field is enough, because a summary is small and the user edits it. */
+    summary: v.optional(v.string()),
   }).index("by_user", ["userId"]),
   /* The trip dates come from its days, so the trip stores no date range */
   tripDays: defineTable({
@@ -153,7 +167,6 @@ export default defineSchema({
     tripId: v.id("trips"),
     /* A local date as YYYY-MM-DD. A trip date has no time zone. */
     date: v.string(),
-    title: v.optional(v.string()),
     note: v.optional(v.string()),
     links: v.array(linkInput),
     /* Planned spend in whole VND. The actual spend is the sum of the stop costs. */

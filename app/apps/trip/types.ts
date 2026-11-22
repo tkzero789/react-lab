@@ -12,3 +12,5 @@ export type Stop = Day["stops"][number]
 export type Link = Stop["links"][number]
 
 export type Stay = TripDetail["stays"][number]
+
+export type TripLeg = NonNullable<TripDetail["arrival"]>

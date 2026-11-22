@@ -16,10 +16,13 @@ type Props = {
   deleteLabel: string
   onDelete: () => void
   onClose: () => void
+  /* Extra buttons before Delete */
+  actions?: ReactNode
 }
 
 export default function PanelHeader({
   title,
+  actions,
   deleteLabel,
   onDelete,
   onClose,
@@ -30,6 +33,7 @@ export default function PanelHeader({
         {title}
       </h2>
       <div className="flex items-center gap-1">
+        {actions}
         <IconButton label={deleteLabel} onClick={onDelete}>
           <Trash2Icon />
         </IconButton>
@@ -41,7 +45,7 @@ export default function PanelHeader({
   )
 }
 
-function IconButton({
+export function IconButton({
   label,
   onClick,
   children,

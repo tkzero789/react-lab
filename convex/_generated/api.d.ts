@@ -10,13 +10,17 @@
 
 import type * as auth from "../auth.js";
 import type * as budgets from "../budgets.js";
+import type * as crons from "../crons.js";
 import type * as dishes from "../dishes.js";
 import type * as emoji from "../emoji.js";
 import type * as exercises from "../exercises.js";
 import type * as files from "../files.js";
 import type * as http from "../http.js";
 import type * as ingredients from "../ingredients.js";
+import type * as mcp_crypto from "../mcp/crypto.js";
 import type * as mcp_http from "../mcp/http.js";
+import type * as mcp_oauth from "../mcp/oauth.js";
+import type * as mcp_oauthHttp from "../mcp/oauthHttp.js";
 import type * as mcp_tokens from "../mcp/tokens.js";
 import type * as mcp_tools from "../mcp/tools.js";
 import type * as mcp_trips from "../mcp/trips.js";
@@ -41,13 +45,17 @@ import type {
 declare const fullApi: ApiFromModules<{
   auth: typeof auth;
   budgets: typeof budgets;
+  crons: typeof crons;
   dishes: typeof dishes;
   emoji: typeof emoji;
   exercises: typeof exercises;
   files: typeof files;
   http: typeof http;
   ingredients: typeof ingredients;
+  "mcp/crypto": typeof mcp_crypto;
   "mcp/http": typeof mcp_http;
+  "mcp/oauth": typeof mcp_oauth;
+  "mcp/oauthHttp": typeof mcp_oauthHttp;
   "mcp/tokens": typeof mcp_tokens;
   "mcp/tools": typeof mcp_tools;
   "mcp/trips": typeof mcp_trips;

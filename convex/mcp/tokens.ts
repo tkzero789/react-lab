@@ -1,48 +1,121 @@
-/* MCP bearer tokens: create, list, and revoke them from the CLI, and check them on each request */
+/* MCP bearer tokens: create, list, and revoke them from the app or the CLI, and check them on each request */
 
 import { ConvexError, v } from "convex/values"
 import { internal } from "../_generated/api"
+import type { Id } from "../_generated/dataModel"
 import {
+  action,
   internalAction,
   internalMutation,
   internalQuery,
+  mutation,
+  query,
+  type MutationCtx,
 } from "../_generated/server"
-import { MAX_NAME_LENGTH } from "../../types/trip"
-
-/* A prefix lets secret scanners and people recognize a leaked token */
-const TOKEN_PREFIX = "rlab_"
+import { requireUserId } from "../trips"
+import { getCurrentUserId } from "../users"
+import { MAX_MCP_TOKEN_NAME_LENGTH, MAX_MCP_TOKENS } from "../../types/mcp"
+import { hashSecret, randomSecret } from "./crypto"
 
 /* A write on each request makes requests conflict, so the time updates at most once in this interval */
-const LAST_USED_INTERVAL_MS = 60 * 60 * 1000
+export const LAST_USED_INTERVAL_MS = 60 * 60 * 1000
 
-export async function hashToken(token: string) {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(token)
-  )
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("")
+async function generateToken() {
+  const token = randomSecret("rlab_")
+  return { token, tokenHash: await hashSecret(token) }
 }
 
-function generateToken() {
-  const bytes = crypto.getRandomValues(new Uint8Array(32))
-  const base64 = btoa(String.fromCharCode(...bytes))
-  return (
-    TOKEN_PREFIX +
-    base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
-  )
+async function insertToken(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  name: string,
+  tokenHash: string
+) {
+  const label = name.trim()
+  if (!label || label.length > MAX_MCP_TOKEN_NAME_LENGTH) {
+    throw new ConvexError(
+      `A token name must be 1 to ${MAX_MCP_TOKEN_NAME_LENGTH} characters`
+    )
+  }
+  const active = (
+    await ctx.db
+      .query("mcpTokens")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .collect()
+  ).filter((token) => !token.revokedAt)
+  if (active.length >= MAX_MCP_TOKENS) {
+    throw new ConvexError(`You can have up to ${MAX_MCP_TOKENS} tokens`)
+  }
+  if (active.some((token) => token.name === label)) {
+    throw new ConvexError(`A token already has the name ${label}`)
+  }
+
+  await ctx.db.insert("mcpTokens", { userId, name: label, tokenHash })
 }
 
-/* An action, because a query or a mutation gets seeded randomness that is not safe for a secret */
+export const listMine = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await getCurrentUserId(ctx)
+    if (!userId) return []
+
+    const tokens = await ctx.db
+      .query("mcpTokens")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .order("desc")
+      .collect()
+    return tokens
+      .filter((token) => !token.revokedAt)
+      .map((token) => ({
+        _id: token._id,
+        name: token.name,
+        createdAt: token._creationTime,
+        lastUsedAt: token.lastUsedAt ?? null,
+      }))
+  },
+})
+
+/* The token is in the response only. The server keeps its hash. */
+export const createMine = action({
+  args: { name: v.string() },
+  handler: async (ctx, { name }) => {
+    if (!(await ctx.auth.getUserIdentity())) {
+      throw new ConvexError("Not authenticated")
+    }
+    const { token, tokenHash } = await generateToken()
+    await ctx.runMutation(internal.mcp.tokens.insertMine, { name, tokenHash })
+    return token
+  },
+})
+
+/* The action passes its auth to this mutation, so the token belongs to the signed-in user */
+export const insertMine = internalMutation({
+  args: { name: v.string(), tokenHash: v.string() },
+  handler: async (ctx, { name, tokenHash }) => {
+    await insertToken(ctx, await requireUserId(ctx), name, tokenHash)
+  },
+})
+
+export const revokeMine = mutation({
+  args: { id: v.id("mcpTokens") },
+  handler: async (ctx, { id }) => {
+    const userId = await requireUserId(ctx)
+    const token = await ctx.db.get(id)
+    if (!token || token.userId !== userId) {
+      throw new ConvexError("Token not found")
+    }
+    if (!token.revokedAt) await ctx.db.patch(id, { revokedAt: Date.now() })
+  },
+})
+
 export const create = internalAction({
   args: { email: v.string(), name: v.string() },
   handler: async (ctx, { email, name }) => {
-    const token = generateToken()
+    const { token, tokenHash } = await generateToken()
     await ctx.runMutation(internal.mcp.tokens.insert, {
       email,
       name,
-      tokenHash: await hashToken(token),
+      tokenHash,
     })
     return {
       token,
@@ -59,26 +132,7 @@ export const insert = internalMutation({
       .withIndex("by_email", (q) => q.eq("email", email))
       .unique()
     if (!user) throw new ConvexError(`No user has the email ${email}`)
-
-    const label = name.trim()
-    if (!label || label.length > MAX_NAME_LENGTH) {
-      throw new ConvexError(
-        `A token name must be 1 to ${MAX_NAME_LENGTH} characters`
-      )
-    }
-    const tokens = await ctx.db
-      .query("mcpTokens")
-      .withIndex("by_user", (q) => q.eq("userId", user._id))
-      .collect()
-    if (tokens.some((token) => token.name === label && !token.revokedAt)) {
-      throw new ConvexError(`An active token already has the name ${label}`)
-    }
-
-    await ctx.db.insert("mcpTokens", {
-      userId: user._id,
-      name: label,
-      tokenHash,
-    })
+    await insertToken(ctx, user._id, name, tokenHash)
   },
 })
 
@@ -110,20 +164,38 @@ export const revoke = internalMutation({
   },
 })
 
-/* Null means the token is unknown or revoked */
+/* Accepts a personal token or an OAuth access token. Null means the token is unknown, expired, or revoked. */
 export const authenticate = internalMutation({
   args: { tokenHash: v.string() },
   handler: async (ctx, { tokenHash }) => {
+    const now = Date.now()
+    const isStale = (lastUsedAt?: number) =>
+      !lastUsedAt || now - lastUsedAt > LAST_USED_INTERVAL_MS
+
     const token = await ctx.db
       .query("mcpTokens")
       .withIndex("by_hash", (q) => q.eq("tokenHash", tokenHash))
       .unique()
-    if (!token || token.revokedAt) return null
-
-    const now = Date.now()
-    if (!token.lastUsedAt || now - token.lastUsedAt > LAST_USED_INTERVAL_MS) {
-      await ctx.db.patch(token._id, { lastUsedAt: now })
+    if (token) {
+      if (token.revokedAt) return null
+      if (isStale(token.lastUsedAt)) {
+        await ctx.db.patch(token._id, { lastUsedAt: now })
+      }
+      return { userId: token.userId, tokenName: token.name }
     }
-    return { userId: token.userId, tokenName: token.name }
+
+    const access = await ctx.db
+      .query("oauthTokens")
+      .withIndex("by_hash", (q) => q.eq("tokenHash", tokenHash))
+      .unique()
+    if (!access || access.kind !== "access" || access.expiresAt <= now) {
+      return null
+    }
+    const grant = await ctx.db.get(access.grantId)
+    if (!grant || grant.revokedAt) return null
+    if (isStale(grant.lastUsedAt)) {
+      await ctx.db.patch(grant._id, { lastUsedAt: now })
+    }
+    return { userId: grant.userId, tokenName: `oauth:${grant.clientName}` }
   },
 })

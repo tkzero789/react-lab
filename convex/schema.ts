@@ -88,6 +88,57 @@ export default defineSchema({
     .index("by_hash", ["tokenHash"])
     .index("by_user", ["userId"]),
 
+  /* Apps that registered themselves for OAuth, such as Claude or ChatGPT. The name comes from the app, so the server cannot trust it. */
+  oauthClients: defineTable({
+    clientId: v.string(),
+    name: v.string(),
+    redirectUris: v.array(v.string()),
+    authMethod: v.union(
+      v.literal("none"),
+      v.literal("client_secret_basic"),
+      v.literal("client_secret_post")
+    ),
+    secretHash: v.optional(v.string()),
+  }).index("by_client_id", ["clientId"]),
+  /* An authorize request that waits for consent. After the user allows it, it holds the single-use code. */
+  oauthRequests: defineTable({
+    requestKey: v.string(),
+    clientId: v.id("oauthClients"),
+    redirectUri: v.string(),
+    state: v.optional(v.string()),
+    codeChallenge: v.string(),
+    scope: v.string(),
+    expiresAt: v.number(),
+    userId: v.optional(v.id("users")),
+    codeHash: v.optional(v.string()),
+  })
+    .index("by_key", ["requestKey"])
+    .index("by_code_hash", ["codeHash"])
+    .index("by_expires", ["expiresAt"]),
+  /* One connected app for one user. A revoked grant stops all of its tokens. */
+  oauthGrants: defineTable({
+    userId: v.id("users"),
+    clientId: v.id("oauthClients"),
+    clientName: v.string(),
+    scope: v.string(),
+    lastUsedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_and_client", ["userId", "clientId"])
+    .index("by_client", ["clientId"]),
+  oauthTokens: defineTable({
+    grantId: v.id("oauthGrants"),
+    kind: v.union(v.literal("access"), v.literal("refresh")),
+    tokenHash: v.string(),
+    expiresAt: v.number(),
+    /* A used refresh token stays until it expires, so a second use shows a stolen token */
+    usedAt: v.optional(v.number()),
+  })
+    .index("by_hash", ["tokenHash"])
+    .index("by_grant", ["grantId"])
+    .index("by_expires", ["expiresAt"]),
+
   // File
   files: defineTable({
     body: v.string(),

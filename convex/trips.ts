@@ -1,6 +1,6 @@
 /* Trips with their days, stops, and stays, and the input checks that all trip modules share */
 
-import { ConvexError, v, type Infer } from "convex/values"
+import { ConvexError, v, type Infer, type ObjectType } from "convex/values"
 import type { Doc, Id } from "./_generated/dataModel"
 import {
   mutation,
@@ -145,14 +145,14 @@ export async function deleteStop(ctx: MutationCtx, stop: Doc<"tripStops">) {
   await ctx.db.delete(stop._id)
 }
 
-async function listDays(ctx: QueryCtx, tripId: Id<"trips">) {
+export async function listDays(ctx: QueryCtx, tripId: Id<"trips">) {
   return await ctx.db
     .query("tripDays")
     .withIndex("by_trip_and_date", (q) => q.eq("tripId", tripId))
     .collect()
 }
 
-async function listStops(ctx: QueryCtx, tripId: Id<"trips">) {
+export async function listStops(ctx: QueryCtx, tripId: Id<"trips">) {
   return await ctx.db
     .query("tripStops")
     .withIndex("by_trip", (q) => q.eq("tripId", tripId))
@@ -171,29 +171,32 @@ export const list = query({
   handler: async (ctx) => {
     const userId = await getCurrentUserId(ctx)
     if (!userId) return []
-
-    const trips = await ctx.db
-      .query("trips")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect()
-
-    return await Promise.all(
-      trips.map(async (trip) => {
-        const days = await listDays(ctx, trip._id)
-        const stops = await listStops(ctx, trip._id)
-        return {
-          _id: trip._id,
-          _creationTime: trip._creationTime,
-          name: trip.name,
-          startDate: days[0]?.date ?? null,
-          endDate: days.at(-1)?.date ?? null,
-          dayCount: days.length,
-          stopCount: stops.length,
-        }
-      })
-    )
+    return await listTripSummaries(ctx, userId)
   },
 })
+
+export async function listTripSummaries(ctx: QueryCtx, userId: Id<"users">) {
+  const trips = await ctx.db
+    .query("trips")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .collect()
+
+  return await Promise.all(
+    trips.map(async (trip) => {
+      const days = await listDays(ctx, trip._id)
+      const stops = await listStops(ctx, trip._id)
+      return {
+        _id: trip._id,
+        _creationTime: trip._creationTime,
+        name: trip.name,
+        startDate: days[0]?.date ?? null,
+        endDate: days.at(-1)?.date ?? null,
+        dayCount: days.length,
+        stopCount: stops.length,
+      }
+    })
+  )
+}
 
 /* Null tells the client that the trip is gone, for example after a delete on the other client */
 export const get = query({
@@ -234,55 +237,68 @@ export const get = query({
   },
 })
 
+export async function createTrip(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  name: string
+) {
+  const trips = await ctx.db
+    .query("trips")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .collect()
+  if (trips.length >= MAX_TRIPS) {
+    throw new ConvexError(`You can have up to ${MAX_TRIPS} trips`)
+  }
+
+  return await ctx.db.insert("trips", {
+    userId,
+    name: cleanName(name, "Trip name"),
+    links: [],
+  })
+}
+
 export const create = mutation({
   args: { name: v.string() },
   handler: async (ctx, { name }) => {
-    const userId = await requireUserId(ctx)
-
-    const trips = await ctx.db
-      .query("trips")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
-      .collect()
-    if (trips.length >= MAX_TRIPS) {
-      throw new ConvexError(`You can have up to ${MAX_TRIPS} trips`)
-    }
-
-    return await ctx.db.insert("trips", {
-      userId,
-      name: cleanName(name, "Trip name"),
-      links: [],
-    })
+    return await createTrip(ctx, await requireUserId(ctx), name)
   },
 })
 
+export const updateTripArgs = {
+  id: v.id("trips"),
+  name: v.optional(v.string()),
+  note: v.optional(v.string()),
+  links: v.optional(v.array(linkInput)),
+  food: v.optional(v.array(linkInput)),
+  arrival: v.optional(tripLegPatch),
+  departure: v.optional(tripLegPatch),
+  summary: v.optional(v.string()),
+}
+
+export async function updateTrip(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  args: ObjectType<typeof updateTripArgs>
+) {
+  const { id, name, note, links, food, arrival, departure, summary } = args
+  const trip = await getOwnTrip(ctx, userId, id)
+
+  const patch: Partial<Doc<"trips">> = {}
+  if (name !== undefined) patch.name = cleanName(name, "Trip name")
+  if (note !== undefined) patch.note = cleanNote(note)
+  if (links !== undefined) patch.links = cleanLinks(links)
+  if (food !== undefined) patch.food = cleanLinks(food, MAX_FOOD_LINKS)
+  if (arrival) patch.arrival = mergeLeg(trip.arrival, arrival)
+  if (departure) patch.departure = mergeLeg(trip.departure, departure)
+  if (summary !== undefined) patch.summary = cleanSummary(summary)
+  await ctx.db.patch(id, patch)
+}
+
 /* Every field is optional, so an autosave sends only the field that changed */
 export const update = mutation({
-  args: {
-    id: v.id("trips"),
-    name: v.optional(v.string()),
-    note: v.optional(v.string()),
-    links: v.optional(v.array(linkInput)),
-    food: v.optional(v.array(linkInput)),
-    arrival: v.optional(tripLegPatch),
-    departure: v.optional(tripLegPatch),
-    summary: v.optional(v.string()),
-  },
-  handler: async (
-    ctx,
-    { id, name, note, links, food, arrival, departure, summary }
-  ) => {
-    const userId = await requireUserId(ctx)
-    const trip = await getOwnTrip(ctx, userId, id)
-
-    const patch: Partial<Doc<"trips">> = {}
-    if (name !== undefined) patch.name = cleanName(name, "Trip name")
-    if (note !== undefined) patch.note = cleanNote(note)
-    if (links !== undefined) patch.links = cleanLinks(links)
-    if (food !== undefined) patch.food = cleanLinks(food, MAX_FOOD_LINKS)
-    if (arrival) patch.arrival = mergeLeg(trip.arrival, arrival)
-    if (departure) patch.departure = mergeLeg(trip.departure, departure)
-    if (summary !== undefined) patch.summary = cleanSummary(summary)
-    await ctx.db.patch(id, patch)
+  args: updateTripArgs,
+  handler: async (ctx, args) => {
+    await updateTrip(ctx, await requireUserId(ctx), args)
   },
 })
 

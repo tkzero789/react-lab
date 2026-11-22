@@ -72,7 +72,21 @@ export default defineSchema({
     name: v.string(),
     email: v.string(),
     createdAt: v.number(),
-  }).index("by_token", ["tokenIdentifier"]),
+  })
+    .index("by_token", ["tokenIdentifier"])
+    .index("by_email", ["email"]),
+
+  /* Bearer tokens that let an AI agent call the MCP endpoint as a user */
+  mcpTokens: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    /* SHA-256 of the token as hex. The server does not store the token, so a database leak does not leak access. */
+    tokenHash: v.string(),
+    lastUsedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_hash", ["tokenHash"])
+    .index("by_user", ["userId"]),
 
   // File
   files: defineTable({

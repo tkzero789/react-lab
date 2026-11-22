@@ -1,8 +1,8 @@
 /* Stays of a trip, such as a hotel or a homestay, each for the whole trip or for some of its days */
 
-import { ConvexError, v } from "convex/values"
+import { ConvexError, v, type ObjectType } from "convex/values"
 import type { Doc, Id } from "./_generated/dataModel"
-import { mutation, type QueryCtx } from "./_generated/server"
+import { mutation, type MutationCtx, type QueryCtx } from "./_generated/server"
 import { coordinatesInput, linkInput } from "./schema"
 import {
   cleanLinks,
@@ -14,7 +14,7 @@ import {
 } from "./trips"
 import { MAX_STAYS } from "../types/trip"
 
-async function getOwnStay(
+export async function getOwnStay(
   ctx: QueryCtx,
   userId: Id<"users">,
   id: Id<"tripStays">
@@ -42,69 +42,86 @@ async function cleanDayIds(
   return unique
 }
 
+export async function createStay(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  args: { tripId: Id<"trips">; name: string }
+) {
+  const { tripId, name } = args
+  await getOwnTrip(ctx, userId, tripId)
+
+  const stays = await listStays(ctx, tripId)
+  if (stays.length >= MAX_STAYS) {
+    throw new ConvexError(`A trip can have up to ${MAX_STAYS} stays`)
+  }
+
+  return await ctx.db.insert("tripStays", {
+    userId,
+    tripId,
+    name: cleanName(name, "Stay name"),
+    links: [],
+  })
+}
+
 export const create = mutation({
   args: { tripId: v.id("trips"), name: v.string() },
-  handler: async (ctx, { tripId, name }) => {
-    const userId = await requireUserId(ctx)
-    await getOwnTrip(ctx, userId, tripId)
-
-    const stays = await listStays(ctx, tripId)
-    if (stays.length >= MAX_STAYS) {
-      throw new ConvexError(`A trip can have up to ${MAX_STAYS} stays`)
-    }
-
-    return await ctx.db.insert("tripStays", {
-      userId,
-      tripId,
-      name: cleanName(name, "Stay name"),
-      links: [],
-    })
+  handler: async (ctx, args) => {
+    return await createStay(ctx, await requireUserId(ctx), args)
   },
 })
 
+export const updateStayArgs = {
+  id: v.id("tripStays"),
+  name: v.optional(v.string()),
+  /* An empty string removes the location */
+  location: v.optional(v.string()),
+  /* Null removes the pin */
+  coordinates: v.optional(v.union(coordinatesInput, v.null())),
+  note: v.optional(v.string()),
+  links: v.optional(v.array(linkInput)),
+  /* Null sets the stay for every day of the trip */
+  dayIds: v.optional(v.union(v.array(v.id("tripDays")), v.null())),
+}
+
+export async function updateStay(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  args: ObjectType<typeof updateStayArgs>
+) {
+  const stay = await getOwnStay(ctx, userId, args.id)
+
+  const patch: Partial<Doc<"tripStays">> = {}
+  if (args.name !== undefined) patch.name = cleanName(args.name, "Stay name")
+  if (args.location !== undefined) {
+    patch.location = args.location.trim() || undefined
+  }
+  if (args.note !== undefined) patch.note = cleanNote(args.note)
+  if (args.links !== undefined) patch.links = cleanLinks(args.links)
+  if (args.dayIds !== undefined) {
+    patch.dayIds =
+      args.dayIds === null
+        ? undefined
+        : await cleanDayIds(ctx, stay.tripId, args.dayIds)
+  }
+
+  /* Typed text without a pin must not keep the pin of the old place */
+  const isNewText =
+    args.location !== undefined &&
+    args.location.trim() !== (stay.location ?? "")
+  if (args.coordinates !== undefined) {
+    patch.coordinates = args.coordinates ?? undefined
+  } else if (isNewText) {
+    patch.coordinates = undefined
+  }
+
+  await ctx.db.patch(args.id, patch)
+}
+
 /* Every field is optional, so an autosave sends only the field that changed */
 export const update = mutation({
-  args: {
-    id: v.id("tripStays"),
-    name: v.optional(v.string()),
-    /* An empty string removes the location */
-    location: v.optional(v.string()),
-    /* Null removes the pin */
-    coordinates: v.optional(v.union(coordinatesInput, v.null())),
-    note: v.optional(v.string()),
-    links: v.optional(v.array(linkInput)),
-    /* Null sets the stay for every day of the trip */
-    dayIds: v.optional(v.union(v.array(v.id("tripDays")), v.null())),
-  },
+  args: updateStayArgs,
   handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx)
-    const stay = await getOwnStay(ctx, userId, args.id)
-
-    const patch: Partial<Doc<"tripStays">> = {}
-    if (args.name !== undefined) patch.name = cleanName(args.name, "Stay name")
-    if (args.location !== undefined) {
-      patch.location = args.location.trim() || undefined
-    }
-    if (args.note !== undefined) patch.note = cleanNote(args.note)
-    if (args.links !== undefined) patch.links = cleanLinks(args.links)
-    if (args.dayIds !== undefined) {
-      patch.dayIds =
-        args.dayIds === null
-          ? undefined
-          : await cleanDayIds(ctx, stay.tripId, args.dayIds)
-    }
-
-    /* Typed text without a pin must not keep the pin of the old place */
-    const isNewText =
-      args.location !== undefined &&
-      args.location.trim() !== (stay.location ?? "")
-    if (args.coordinates !== undefined) {
-      patch.coordinates = args.coordinates ?? undefined
-    } else if (isNewText) {
-      patch.coordinates = undefined
-    }
-
-    await ctx.db.patch(args.id, patch)
+    await updateStay(ctx, await requireUserId(ctx), args)
   },
 })
 

@@ -58,3 +58,25 @@ export const backfillTodoAttachments = migrations.define({
 export const runBackfillTodoAttachments = migrations.runner(
   internal.migrations.backfillTodoAttachments
 )
+
+/* Connections from before permissions could edit trips only, so they keep that access */
+export const backfillMcpTokenPermissions = migrations.define({
+  table: "mcpTokens",
+  migrateOne: async (_ctx, token) => {
+    if (token.permissions !== undefined) return
+    return { permissions: { trips: "write" as const } }
+  },
+})
+
+export const backfillOauthGrantPermissions = migrations.define({
+  table: "oauthGrants",
+  migrateOne: async (_ctx, grant) => {
+    if (grant.permissions !== undefined) return
+    return { permissions: { trips: "write" as const } }
+  },
+})
+
+export const runBackfillMcpPermissions = migrations.runner([
+  internal.migrations.backfillMcpTokenPermissions,
+  internal.migrations.backfillOauthGrantPermissions,
+])

@@ -1,4 +1,4 @@
-/* Sidebar user menu with the appearance setting and the log in or log out action */
+/* Sidebar user menu that opens the settings dialog and logs the user in or out */
 "use client"
 
 import { Authenticated, AuthLoading, Unauthenticated } from "convex/react"
@@ -7,6 +7,7 @@ import {
   LogOut,
   Monitor,
   Moon,
+  Settings,
   Sun,
   SunMoon,
   User,
@@ -33,6 +34,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { SettingsDialog } from "@/components/settings/settings-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { useGoogleSignIn, useSignOut } from "@/hooks/use-auth-actions"
@@ -81,6 +83,9 @@ function GuestMenu() {
       title="Guest"
       subtitle="Not logged in"
     >
+      {/* A guest cannot open the settings dialog, so the theme setting stays in this menu */}
+      <AppearanceMenu />
+      <DropdownMenuSeparator />
       {/* Keep the menu open to show the spinner until the redirect */}
       <DropdownMenuItem
         closeOnClick={false}
@@ -97,34 +102,43 @@ function GuestMenu() {
 function AccountMenu() {
   const { data: session } = authClient.useSession()
   const { isSigningOut, signOut } = useSignOut()
+  const [isSettingsOpen, setIsSettingsOpen] = React.useState(false)
 
   const user = session?.user
   /* Convex can report Authenticated before the session query returns */
   if (!user) return <UserSkeleton />
 
   return (
-    <UserDropdown
-      avatar={
-        <Avatar className="size-8">
-          <AvatarImage src={user.image ?? undefined} />
-          <AvatarFallback className="rounded-full bg-muted text-xs text-foreground">
-            {user.name.charAt(0).toUpperCase() || "?"}
-          </AvatarFallback>
-        </Avatar>
-      }
-      title={user.name}
-      subtitle={user.email}
-    >
-      {/* Keep the menu open to show the spinner. Sign-out unmounts this menu. */}
-      <DropdownMenuItem
-        closeOnClick={false}
-        disabled={isSigningOut}
-        onClick={signOut}
+    <>
+      <UserDropdown
+        avatar={
+          <Avatar className="size-8">
+            <AvatarImage src={user.image ?? undefined} />
+            <AvatarFallback className="rounded-full bg-muted text-xs text-foreground">
+              {user.name.charAt(0).toUpperCase() || "?"}
+            </AvatarFallback>
+          </Avatar>
+        }
+        title={user.name}
+        subtitle={user.email}
       >
-        {isSigningOut ? <Spinner /> : <LogOut />}
-        Log out
-      </DropdownMenuItem>
-    </UserDropdown>
+        <DropdownMenuItem onClick={() => setIsSettingsOpen(true)}>
+          <Settings />
+          Settings
+        </DropdownMenuItem>
+        {/* Keep the menu open to show the spinner. Sign-out unmounts this menu. */}
+        <DropdownMenuItem
+          closeOnClick={false}
+          disabled={isSigningOut}
+          onClick={signOut}
+        >
+          {isSigningOut ? <Spinner /> : <LogOut />}
+          Log out
+        </DropdownMenuItem>
+      </UserDropdown>
+      {/* The dialog sits outside the dropdown, so it stays open after the menu closes */}
+      <SettingsDialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen} />
+    </>
   )
 }
 
@@ -135,7 +149,12 @@ type UserDropdownProps = {
   children: React.ReactNode
 }
 
-function UserDropdown({ avatar, title, subtitle, children }: UserDropdownProps) {
+function UserDropdown({
+  avatar,
+  title,
+  subtitle,
+  children,
+}: UserDropdownProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -156,8 +175,6 @@ function UserDropdown({ avatar, title, subtitle, children }: UserDropdownProps) 
         <ChevronsUpDown className="ml-auto" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" className="min-w-56">
-        <AppearanceMenu />
-        <DropdownMenuSeparator />
         {children}
       </DropdownMenuContent>
     </DropdownMenu>

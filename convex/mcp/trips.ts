@@ -11,6 +11,7 @@ import { coordinatesInput, linkInput, transportInput } from "../schema"
 import {
   cleanDate,
   createDay,
+  deleteDay,
   findDay,
   nextDate,
   updateDay,
@@ -20,6 +21,7 @@ import { createStay, getOwnStay, updateStay } from "../tripStays"
 import { createStop, getOwnStop, moveStop, updateStop } from "../tripStops"
 import {
   createTrip,
+  deleteStop,
   getOwnTrip,
   listDays,
   listStays,
@@ -51,7 +53,9 @@ const stayFields = {
 async function dayIdForDate(ctx: QueryCtx, tripId: Id<"trips">, date: string) {
   const day = await findDay(ctx, tripId, cleanDate(date))
   if (!day) {
-    throw new ConvexError(`The trip has no day on ${date}. Add the day first.`)
+    throw new ConvexError(
+      `The trip has no day on ${date}. Call get_trip to see its days.`
+    )
   }
   return day._id
 }
@@ -288,5 +292,31 @@ export const updateStayFields = internalMutation({
         ? undefined
         : await dayIdsForDates(ctx, stay.tripId, dates)
     await updateStay(ctx, userId, { id: stayId, dayIds, ...fields })
+  },
+})
+
+export const deleteDayByDate = internalMutation({
+  args: { userId: v.id("users"), tripId: v.id("trips"), date: v.string() },
+  handler: async (ctx, { userId, tripId, date }) => {
+    await getOwnTrip(ctx, userId, tripId)
+    await deleteDay(ctx, userId, await dayIdForDate(ctx, tripId, date))
+  },
+})
+
+/* A mutation is one transaction, so an invalid ID rolls back every delete */
+export const deleteStops = internalMutation({
+  args: { userId: v.id("users"), stopIds: v.array(v.id("tripStops")) },
+  handler: async (ctx, { userId, stopIds }) => {
+    for (const id of new Set(stopIds)) {
+      await deleteStop(ctx, await getOwnStop(ctx, userId, id))
+    }
+  },
+})
+
+export const deleteStay = internalMutation({
+  args: { userId: v.id("users"), stayId: v.id("tripStays") },
+  handler: async (ctx, { userId, stayId }) => {
+    await getOwnStay(ctx, userId, stayId)
+    await ctx.db.delete(stayId)
   },
 })

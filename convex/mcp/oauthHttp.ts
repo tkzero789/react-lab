@@ -77,7 +77,7 @@ export const protectedResourceMetadata = httpAction(async () => {
     authorization_servers: [issuer],
     scopes_supported: [OAUTH_SCOPE],
     bearer_methods_supported: ["header"],
-    resource_name: "React Lab trips",
+    resource_name: "React Lab",
   })
 })
 

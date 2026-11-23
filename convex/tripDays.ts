@@ -142,26 +142,33 @@ export const update = mutation({
   },
 })
 
+export async function deleteDay(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  id: Id<"tripDays">
+) {
+  const day = await getOwnDay(ctx, userId, id)
+
+  const stops = await ctx.db
+    .query("tripStops")
+    .withIndex("by_day_and_order", (q) => q.eq("dayId", id))
+    .collect()
+  for (const stop of stops) await deleteStop(ctx, stop)
+
+  /* A stay keeps an empty day list, so a stay for this day only does not become a stay for the whole trip */
+  for (const stay of await listStays(ctx, day.tripId)) {
+    if (stay.dayIds?.includes(id)) {
+      await ctx.db.patch(stay._id, {
+        dayIds: stay.dayIds.filter((dayId) => dayId !== id),
+      })
+    }
+  }
+  await ctx.db.delete(id)
+}
+
 export const remove = mutation({
   args: { id: v.id("tripDays") },
   handler: async (ctx, { id }) => {
-    const userId = await requireUserId(ctx)
-    const day = await getOwnDay(ctx, userId, id)
-
-    const stops = await ctx.db
-      .query("tripStops")
-      .withIndex("by_day_and_order", (q) => q.eq("dayId", id))
-      .collect()
-    for (const stop of stops) await deleteStop(ctx, stop)
-
-    /* A stay keeps an empty day list, so a stay for this day only does not become a stay for the whole trip */
-    for (const stay of await listStays(ctx, day.tripId)) {
-      if (stay.dayIds?.includes(id)) {
-        await ctx.db.patch(stay._id, {
-          dayIds: stay.dayIds.filter((dayId) => dayId !== id),
-        })
-      }
-    }
-    await ctx.db.delete(id)
+    await deleteDay(ctx, await requireUserId(ctx), id)
   },
 })

@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server"
 import { v } from "convex/values"
+import type { McpApp } from "../types/mcp"
 
 export const coordinatesInput = v.object({
   latitude: v.number(),
@@ -66,6 +67,14 @@ export const tripLegInput = v.object({
   links: v.array(linkInput),
 })
 
+const mcpAccessInput = v.union(v.literal("read"), v.literal("write"))
+
+/* One optional field for each app in MCP_APPS. A missing app has no access. */
+export const mcpPermissionsInput = v.object({
+  trips: v.optional(mcpAccessInput),
+  finance: v.optional(mcpAccessInput),
+} satisfies Record<McpApp, unknown>)
+
 export default defineSchema({
   users: defineTable({
     tokenIdentifier: v.optional(v.string()),
@@ -82,6 +91,7 @@ export default defineSchema({
     name: v.string(),
     /* SHA-256 of the token as hex. The server does not store the token, so a database leak does not leak access. */
     tokenHash: v.string(),
+    permissions: mcpPermissionsInput,
     lastUsedAt: v.optional(v.number()),
     revokedAt: v.optional(v.number()),
   })
@@ -111,6 +121,8 @@ export default defineSchema({
     expiresAt: v.number(),
     userId: v.optional(v.id("users")),
     codeHash: v.optional(v.string()),
+    /* What the user allowed on the consent screen. The grant gets it when the client exchanges the code. */
+    permissions: v.optional(mcpPermissionsInput),
   })
     .index("by_key", ["requestKey"])
     .index("by_code_hash", ["codeHash"])
@@ -121,6 +133,8 @@ export default defineSchema({
     clientId: v.id("oauthClients"),
     clientName: v.string(),
     scope: v.string(),
+    /* The server reads it on each request, so a change applies without a new sign-in */
+    permissions: mcpPermissionsInput,
     lastUsedAt: v.optional(v.number()),
     revokedAt: v.optional(v.number()),
   })

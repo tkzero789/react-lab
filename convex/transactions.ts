@@ -2,7 +2,12 @@
 
 import { ConvexError, v, type Infer } from "convex/values"
 import type { Id } from "./_generated/dataModel"
-import { mutation, query, type MutationCtx } from "./_generated/server"
+import {
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server"
 import { getOwnBudget } from "./budgets"
 import { expenseInput, incomeInput } from "./schema"
 import { getCurrentUserId } from "./users"
@@ -11,7 +16,7 @@ import { MAX_NOTE_LENGTH } from "../types/finance"
 const MONTH_PATTERN = /^\d{4}-\d{2}$/
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
-const transactionInput = v.union(expenseInput, incomeInput)
+export const transactionInput = v.union(expenseInput, incomeInput)
 
 async function cleanTransaction(
   ctx: MutationCtx,
@@ -36,8 +41,8 @@ async function cleanTransaction(
   return { ...input, note, userId }
 }
 
-async function getOwnTransaction(
-  ctx: MutationCtx,
+export async function getOwnTransaction(
+  ctx: QueryCtx,
   userId: Id<"users">,
   id: Id<"transactions">
 ) {
@@ -46,6 +51,55 @@ async function getOwnTransaction(
     throw new ConvexError("Transaction not found")
   }
   return transaction
+}
+
+export async function listTransactions(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  from: string,
+  to: string,
+  limit?: number
+) {
+  const query = ctx.db
+    .query("transactions")
+    .withIndex("by_user_and_date", (q) =>
+      q.eq("userId", userId).gte("date", from).lte("date", to)
+    )
+    .order("desc")
+  return limit === undefined ? await query.collect() : await query.take(limit)
+}
+
+export async function addTransaction(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  input: Infer<typeof transactionInput>
+) {
+  return await ctx.db.insert(
+    "transactions",
+    await cleanTransaction(ctx, userId, input)
+  )
+}
+
+/* Replace, not patch. A change to income must remove budgetId and paymentMethod. */
+export async function replaceTransaction(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  id: Id<"transactions">,
+  input: Infer<typeof transactionInput>
+) {
+  await getOwnTransaction(ctx, userId, id)
+  await ctx.db.replace(id, await cleanTransaction(ctx, userId, input))
+}
+
+export async function deleteTransactions(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  ids: Id<"transactions">[]
+) {
+  for (const id of ids) {
+    await getOwnTransaction(ctx, userId, id)
+    await ctx.db.delete(id)
+  }
 }
 
 export const listByMonth = query({
@@ -58,16 +112,7 @@ export const listByMonth = query({
     }
 
     /* Dates are yyyy-MM-dd strings, so every day of the month sorts inside this range */
-    return await ctx.db
-      .query("transactions")
-      .withIndex("by_user_and_date", (q) =>
-        q
-          .eq("userId", userId)
-          .gte("date", `${month}-01`)
-          .lte("date", `${month}-31`)
-      )
-      .order("desc")
-      .collect()
+    return await listTransactions(ctx, userId, `${month}-01`, `${month}-31`)
   },
 })
 
@@ -77,10 +122,7 @@ export const add = mutation({
     const userId = await getCurrentUserId(ctx)
     if (!userId) throw new ConvexError("Not authenticated")
 
-    return await ctx.db.insert(
-      "transactions",
-      await cleanTransaction(ctx, userId, transaction)
-    )
+    return await addTransaction(ctx, userId, transaction)
   },
 })
 
@@ -89,10 +131,7 @@ export const update = mutation({
   handler: async (ctx, { id, transaction }) => {
     const userId = await getCurrentUserId(ctx)
     if (!userId) throw new ConvexError("Not authenticated")
-    await getOwnTransaction(ctx, userId, id)
-
-    /* Replace, not patch. A change to income must remove budgetId and paymentMethod. */
-    await ctx.db.replace(id, await cleanTransaction(ctx, userId, transaction))
+    await replaceTransaction(ctx, userId, id, transaction)
   },
 })
 
@@ -102,10 +141,7 @@ export const remove = mutation({
     const userId = await getCurrentUserId(ctx)
     if (!userId) throw new ConvexError("Not authenticated")
 
-    for (const id of ids) {
-      await getOwnTransaction(ctx, userId, id)
-      await ctx.db.delete(id)
-    }
+    await deleteTransactions(ctx, userId, ids)
   },
 })
 

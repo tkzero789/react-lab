@@ -2,7 +2,12 @@
 
 import { ConvexError, v } from "convex/values"
 import type { Doc, Id } from "./_generated/dataModel"
-import { mutation, query, type QueryCtx } from "./_generated/server"
+import {
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server"
 import { getCurrentUserId } from "./users"
 import { MAX_BUDGETS, MAX_NAME_LENGTH } from "../types/finance"
 
@@ -39,11 +44,64 @@ function cleanBudget(
   return { name, monthlyLimitCents: limit }
 }
 
-async function listBudgets(ctx: QueryCtx, userId: Id<"users">) {
+export async function listBudgets(ctx: QueryCtx, userId: Id<"users">) {
   return await ctx.db
     .query("budgets")
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .collect()
+}
+
+export async function createBudget(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  args: { name: string; monthlyLimitCents?: number }
+) {
+  /* A mutation is a serializable transaction. Two parallel creates cannot both pass this check. */
+  const budgets = await listBudgets(ctx, userId)
+  if (budgets.length >= MAX_BUDGETS) {
+    throw new ConvexError(`You can have up to ${MAX_BUDGETS} budgets`)
+  }
+  return await ctx.db.insert("budgets", {
+    ...cleanBudget(args, budgets),
+    userId,
+  })
+}
+
+export async function updateBudget(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  id: Id<"budgets">,
+  args: { name: string; monthlyLimitCents?: number }
+) {
+  await getOwnBudget(ctx, userId, id)
+  const otherBudgets = (await listBudgets(ctx, userId)).filter(
+    (b) => b._id !== id
+  )
+  await ctx.db.patch(id, cleanBudget(args, otherBudgets))
+}
+
+export async function deleteBudget(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  id: Id<"budgets">,
+  moveTo?: Id<"budgets">
+) {
+  await getOwnBudget(ctx, userId, id)
+  if (moveTo) {
+    if (moveTo === id) {
+      throw new ConvexError("Move the transactions to a different budget")
+    }
+    await getOwnBudget(ctx, userId, moveTo)
+  }
+
+  const transactions = await ctx.db
+    .query("transactions")
+    .withIndex("by_budget", (q) => q.eq("budgetId", id))
+    .collect()
+  for (const transaction of transactions) {
+    await ctx.db.patch(transaction._id, { budgetId: moveTo })
+  }
+  await ctx.db.delete(id)
 }
 
 export const list = query({
@@ -80,16 +138,7 @@ export const create = mutation({
     const userId = await getCurrentUserId(ctx)
     if (!userId) throw new ConvexError("Not authenticated")
 
-    /* A mutation is a serializable transaction. Two parallel creates cannot both pass this check. */
-    const budgets = await listBudgets(ctx, userId)
-    if (budgets.length >= MAX_BUDGETS) {
-      throw new ConvexError(`You can have up to ${MAX_BUDGETS} budgets`)
-    }
-
-    return await ctx.db.insert("budgets", {
-      ...cleanBudget(args, budgets),
-      userId,
-    })
+    return await createBudget(ctx, userId, args)
   },
 })
 
@@ -103,12 +152,7 @@ export const update = mutation({
   handler: async (ctx, { id, ...args }) => {
     const userId = await getCurrentUserId(ctx)
     if (!userId) throw new ConvexError("Not authenticated")
-    await getOwnBudget(ctx, userId, id)
-
-    const otherBudgets = (await listBudgets(ctx, userId)).filter(
-      (b) => b._id !== id
-    )
-    await ctx.db.patch(id, cleanBudget(args, otherBudgets))
+    await updateBudget(ctx, userId, id, args)
   },
 })
 
@@ -121,21 +165,6 @@ export const remove = mutation({
   handler: async (ctx, { id, moveTo }) => {
     const userId = await getCurrentUserId(ctx)
     if (!userId) throw new ConvexError("Not authenticated")
-    await getOwnBudget(ctx, userId, id)
-    if (moveTo) {
-      if (moveTo === id) {
-        throw new ConvexError("Move the transactions to a different budget")
-      }
-      await getOwnBudget(ctx, userId, moveTo)
-    }
-
-    const transactions = await ctx.db
-      .query("transactions")
-      .withIndex("by_budget", (q) => q.eq("budgetId", id))
-      .collect()
-    for (const transaction of transactions) {
-      await ctx.db.patch(transaction._id, { budgetId: moveTo })
-    }
-    await ctx.db.delete(id)
+    await deleteBudget(ctx, userId, id, moveTo)
   },
 })

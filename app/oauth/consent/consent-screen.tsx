@@ -1,6 +1,6 @@
 "use client"
 
-/* Consent card: sign in, then allow or deny an app access to the trips */
+/* Consent card: sign in, choose the app permissions, then allow or deny an agent access */
 
 import React from "react"
 import {
@@ -11,8 +11,9 @@ import {
   useMutation,
   useQuery,
 } from "convex/react"
-import { BotIcon, CheckIcon, XIcon } from "lucide-react"
+import { BotIcon } from "lucide-react"
 import GoogleIcon from "@/components/icons/google-icon"
+import { McpPermissionsGrid } from "@/components/settings/mcp-permissions"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
@@ -20,6 +21,7 @@ import { api } from "@/convex/_generated/api"
 import { useGoogleSignIn } from "@/hooks/use-auth-actions"
 import { authClient } from "@/lib/auth-client"
 import { toast } from "@/lib/toast"
+import type { McpPermissions } from "@/types/mcp"
 
 type Request = { clientName: string; redirectHost: string }
 
@@ -41,6 +43,8 @@ function Consent({ requestKey }: { requestKey: string }) {
   const request = useQuery(api.mcp.oauth.getRequest, { requestKey })
   /* The request turns null when the user decides, so the leaving state must outlive it */
   const [leavingTo, setLeavingTo] = React.useState<string | null>(null)
+  /* Null until the user changes a switch, so the form shows the value from the server first */
+  const [chosen, setChosen] = React.useState<McpPermissions | null>(null)
 
   if (leavingTo) {
     return (
@@ -52,6 +56,8 @@ function Consent({ requestKey }: { requestKey: string }) {
   }
   if (request === undefined) return <Skeleton className="h-48 w-full" />
   if (request === null) return <Expired />
+
+  const permissions = chosen ?? request.permissions
 
   function leave(url: string) {
     setLeavingTo(request?.clientName ?? "the app")
@@ -66,18 +72,16 @@ function Consent({ requestKey }: { requestKey: string }) {
         </div>
         <h1 className="text-lg font-medium">Connect {request.clientName}</h1>
         <p className="text-sm text-muted-foreground">
-          {request.clientName} wants to access your React Lab trips.
+          {request.clientName} wants to access your React Lab apps. Choose what
+          it can do. Write lets it add, edit, and delete.
         </p>
       </header>
 
-      <ul className="flex flex-col gap-2 text-sm">
-        <Permission allowed label="Read your trips, days, stops, and stays" />
-        <Permission
-          allowed
-          label="Add and edit trips, days, stops, and stays"
-        />
-        <Permission allowed={false} label="Cannot delete anything" />
-      </ul>
+      <McpPermissionsGrid
+        value={permissions}
+        onChange={setChosen}
+        className="rounded-md border p-3"
+      />
 
       <AuthLoading>
         <Skeleton className="h-8 w-full" />
@@ -86,21 +90,14 @@ function Consent({ requestKey }: { requestKey: string }) {
         <SignIn />
       </Unauthenticated>
       <Authenticated>
-        <Decision requestKey={requestKey} request={request} onLeave={leave} />
+        <Decision
+          requestKey={requestKey}
+          request={request}
+          permissions={permissions}
+          onLeave={leave}
+        />
       </Authenticated>
     </>
-  )
-}
-
-function Permission({ allowed, label }: { allowed: boolean; label: string }) {
-  const Icon = allowed ? CheckIcon : XIcon
-  return (
-    <li className="flex items-start gap-2">
-      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <span className={allowed ? undefined : "text-muted-foreground"}>
-        {label}
-      </span>
-    </li>
   )
 }
 
@@ -119,10 +116,12 @@ function SignIn() {
 function Decision({
   requestKey,
   request,
+  permissions,
   onLeave,
 }: {
   requestKey: string
   request: Request
+  permissions: McpPermissions
   onLeave: (url: string) => void
 }) {
   const { data: session } = authClient.useSession()
@@ -151,8 +150,8 @@ function Decision({
             <span className="text-foreground">{session.user.email}</span>.{" "}
           </>
         )}
-        After you decide, you return to {request.redirectHost}. You can
-        disconnect the app at any time in Account, Agent access.
+        After you decide, you return to {request.redirectHost}. You can change
+        the permissions or disconnect the app at any time in Settings, Agents.
       </p>
       <div className="flex gap-2">
         <Button
@@ -165,8 +164,8 @@ function Decision({
         </Button>
         <Button
           className="flex-1"
-          disabled={isPending}
-          onClick={() => decide(() => approve({ requestKey }))}
+          disabled={isPending || Object.keys(permissions).length === 0}
+          onClick={() => decide(() => approve({ requestKey, permissions }))}
         >
           {isPending && <Spinner />}
           Allow

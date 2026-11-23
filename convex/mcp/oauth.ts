@@ -11,8 +11,10 @@ import {
   query,
   type MutationCtx,
 } from "../_generated/server"
+import { mcpPermissionsInput } from "../schema"
 import { requireUserId } from "../trips"
 import { getCurrentUserId } from "../users"
+import { DEFAULT_MCP_PERMISSIONS } from "../../types/mcp"
 import { hashSecret, randomSecret } from "./crypto"
 
 export const OAUTH_SCOPE = "trips"
@@ -176,32 +178,50 @@ export const getRequest = query({
     }
     const client = await ctx.db.get(request.clientId)
     if (!client) return null
+
+    /* Claude registers a new client for each connect, so the match uses the app name. A name match only fills in the form. */
+    const userId = await getCurrentUserId(ctx)
+    const grants = userId
+      ? await ctx.db
+          .query("oauthGrants")
+          .withIndex("by_user", (q) => q.eq("userId", userId))
+          .order("desc")
+          .collect()
+      : []
+    const previous = grants.find(
+      (grant) => !grant.revokedAt && grant.clientName === client.name
+    )
     return {
       clientName: client.name,
       redirectHost: new URL(request.redirectUri).host,
+      permissions: previous?.permissions ?? DEFAULT_MCP_PERMISSIONS,
     }
   },
 })
 
 /* The code is random, so an action makes it. The redirect URL is the only place where the code exists. */
 export const approve = action({
-  args: { requestKey: v.string() },
-  handler: async (ctx, { requestKey }): Promise<string> => {
+  args: { requestKey: v.string(), permissions: mcpPermissionsInput },
+  handler: async (ctx, { requestKey, permissions }): Promise<string> => {
     if (!(await ctx.auth.getUserIdentity())) {
       throw new ConvexError("Not authenticated")
     }
     const code = randomSecret("rlab_code_")
     const { redirectUri, state } = await ctx.runMutation(
       internal.mcp.oauth.attachCode,
-      { requestKey, codeHash: await hashSecret(code) }
+      { requestKey, codeHash: await hashSecret(code), permissions }
     )
     return redirectWith(redirectUri, { code, state })
   },
 })
 
 export const attachCode = internalMutation({
-  args: { requestKey: v.string(), codeHash: v.string() },
-  handler: async (ctx, { requestKey, codeHash }) => {
+  args: {
+    requestKey: v.string(),
+    codeHash: v.string(),
+    permissions: mcpPermissionsInput,
+  },
+  handler: async (ctx, { requestKey, codeHash, permissions }) => {
     const userId = await requireUserId(ctx)
     const request = await getPendingRequest(ctx, requestKey)
     if (!request) throw new ConvexError("This link expired or was used")
@@ -209,6 +229,7 @@ export const attachCode = internalMutation({
     await ctx.db.patch(request._id, {
       userId,
       codeHash,
+      permissions,
       expiresAt: Date.now() + CODE_TTL_MS,
     })
     return { redirectUri: request.redirectUri, state: request.state }
@@ -270,13 +291,17 @@ export const exchangeCode = internalMutation({
         q.eq("userId", userId).eq("clientId", client._id)
       )
       .collect()
+    const permissions = request.permissions ?? DEFAULT_MCP_PERMISSIONS
+    const active = grants.find((grant) => !grant.revokedAt)
+    if (active) await ctx.db.patch(active._id, { permissions })
     const grantId =
-      grants.find((grant) => !grant.revokedAt)?._id ??
+      active?._id ??
       (await ctx.db.insert("oauthGrants", {
         userId,
         clientId: client._id,
         clientName: client.name,
         scope: request.scope,
+        permissions,
       }))
     await insertTokens(ctx, grantId, args)
     return { ok: true, scope: request.scope }
@@ -329,6 +354,7 @@ function grantSummary(grant: Doc<"oauthGrants">) {
   return {
     _id: grant._id,
     clientName: grant.clientName,
+    permissions: grant.permissions,
     createdAt: grant._creationTime,
     lastUsedAt: grant.lastUsedAt ?? null,
   }
@@ -348,15 +374,31 @@ export const listGrants = query({
   },
 })
 
+async function getOwnGrant(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  id: Id<"oauthGrants">
+) {
+  const grant = await ctx.db.get(id)
+  if (!grant || grant.userId !== userId || grant.revokedAt) {
+    throw new ConvexError("App not found")
+  }
+  return grant
+}
+
+export const setGrantPermissions = mutation({
+  args: { id: v.id("oauthGrants"), permissions: mcpPermissionsInput },
+  handler: async (ctx, { id, permissions }) => {
+    await getOwnGrant(ctx, await requireUserId(ctx), id)
+    await ctx.db.patch(id, { permissions })
+  },
+})
+
 export const revokeGrant = mutation({
   args: { id: v.id("oauthGrants") },
   handler: async (ctx, { id }) => {
-    const userId = await requireUserId(ctx)
-    const grant = await ctx.db.get(id)
-    if (!grant || grant.userId !== userId) {
-      throw new ConvexError("App not found")
-    }
-    if (!grant.revokedAt) await ctx.db.patch(id, { revokedAt: Date.now() })
+    await getOwnGrant(ctx, await requireUserId(ctx), id)
+    await ctx.db.patch(id, { revokedAt: Date.now() })
     await revokeGrantTokens(ctx, id)
   },
 })

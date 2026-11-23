@@ -1,34 +1,40 @@
 /* MCP tools for trips. The descriptions are the only docs that the agent reads. */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
-import { ConvexError } from "convex/values"
 import { z } from "zod"
 import { internal } from "../_generated/api"
 import type { Id } from "../_generated/dataModel"
 import type { ActionCtx } from "../_generated/server"
 import {
-  DATE_PATTERN,
   MAX_NAME_LENGTH,
   MAX_NOTE_LENGTH,
   TIME_PATTERN,
   TRANSPORTS,
 } from "../../types/trip"
+import type { McpAccess } from "../../types/mcp"
+import {
+  additive,
+  date,
+  destructive,
+  edit,
+  readOnly,
+  type RunTool,
+} from "./shared"
 
-export type McpAuth = { userId: Id<"users">; tokenName: string }
-
-export const SERVER_INSTRUCTIONS = `Plan trips in the React Lab trip planner.
+export function tripInstructions(access: McpAccess) {
+  return `Trips: plan trips in the React Lab trip planner.
 Call list_trips, then get_trip, before you change a trip.
 A trip has days (one per date), stops on each day in visit order, and stays (hotels, homestays) for some or all of its days.
-Add a day before you add stops or stays on that date.
 Money is whole Vietnamese dong (VND). Dates are local dates as YYYY-MM-DD. Times are 24-hour HH:mm.
+${
+  access === "write"
+    ? `Add a day before you add stops or stays on that date.
 A list field, such as links, replaces the whole list.
-This server cannot delete data. Tell the user to delete in the app.`
+This server cannot delete a whole trip. Tell the user to delete it in the app.`
+    : "This connection can only read trips."
+}`
+}
 
-/* The log keeps the start of the arguments only, because a summary can be long */
-const MAX_LOGGED_ARGS = 2000
-
-const date = z.string().regex(DATE_PATTERN).describe("Local date as YYYY-MM-DD")
 const time = z.string().regex(TIME_PATTERN).describe("24-hour time as HH:mm")
 const name = z.string().min(1).max(MAX_NAME_LENGTH)
 const note = z
@@ -105,52 +111,13 @@ const leg = z
     "Only the fields that you send change. Null removes a field. Date and time are local to the place where the leg ends."
   )
 
-const readOnly = { readOnlyHint: true, openWorldHint: false }
-const additive = {
-  readOnlyHint: false,
-  destructiveHint: false,
-  idempotentHint: false,
-  openWorldHint: false,
-}
-const edit = { ...additive, idempotentHint: true }
-
 export function registerTripTools(
   server: McpServer,
   ctx: ActionCtx,
-  auth: McpAuth
+  userId: Id<"users">,
+  access: McpAccess,
+  run: RunTool
 ) {
-  const { userId } = auth
-
-  async function run(
-    tool: string,
-    args: unknown,
-    work: () => Promise<unknown>
-  ): Promise<CallToolResult> {
-    const started = Date.now()
-    const entry = {
-      tool,
-      token: auth.tokenName,
-      args: JSON.stringify(args).slice(0, MAX_LOGGED_ARGS),
-    }
-    try {
-      const result = await work()
-      console.log("mcp", { ...entry, ok: true, ms: Date.now() - started })
-      return {
-        content: [
-          { type: "text", text: JSON.stringify(result ?? { ok: true }) },
-        ],
-      }
-    } catch (error) {
-      console.error("mcp", { ...entry, ok: false, error: String(error) })
-      /* A ConvexError has a message for the user. Other errors can hold internal details. */
-      const message =
-        error instanceof ConvexError
-          ? String(error.data)
-          : "Server error. Check that the IDs come from list_trips or get_trip."
-      return { isError: true, content: [{ type: "text", text: message }] }
-    }
-  }
-
   server.registerTool(
     "list_trips",
     {
@@ -179,6 +146,8 @@ export function registerTripTools(
         })
       )
   )
+
+  if (access !== "write") return
 
   server.registerTool(
     "create_trip",
@@ -393,6 +362,57 @@ export function registerTripTools(
           userId,
           stayId: stayId as Id<"tripStays">,
           ...args,
+        })
+      )
+  )
+
+  server.registerTool(
+    "delete_day",
+    {
+      description:
+        "Delete a day, found by its date, with all of its stops. Stays keep their other days.",
+      inputSchema: { tripId, date },
+      annotations: destructive,
+    },
+    async (args) =>
+      run("delete_day", args, () =>
+        ctx.runMutation(internal.mcp.trips.deleteDayByDate, {
+          userId,
+          tripId: args.tripId as Id<"trips">,
+          date: args.date,
+        })
+      )
+  )
+
+  server.registerTool(
+    "delete_stops",
+    {
+      description:
+        "Delete stops. If one ID is not valid, the tool deletes none.",
+      inputSchema: { stopIds: z.array(stopId).min(1) },
+      annotations: destructive,
+    },
+    async (args) =>
+      run("delete_stops", args, () =>
+        ctx.runMutation(internal.mcp.trips.deleteStops, {
+          userId,
+          stopIds: args.stopIds as Id<"tripStops">[],
+        })
+      )
+  )
+
+  server.registerTool(
+    "delete_stay",
+    {
+      description: "Delete a stay",
+      inputSchema: { stayId },
+      annotations: destructive,
+    },
+    async (args) =>
+      run("delete_stay", args, () =>
+        ctx.runMutation(internal.mcp.trips.deleteStay, {
+          userId,
+          stayId: args.stayId as Id<"tripStays">,
         })
       )
   )

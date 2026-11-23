@@ -2,7 +2,7 @@
 
 import { ConvexError, v } from "convex/values"
 import { internal } from "../_generated/api"
-import type { Id } from "../_generated/dataModel"
+import type { Doc, Id } from "../_generated/dataModel"
 import {
   action,
   internalAction,
@@ -12,9 +12,15 @@ import {
   query,
   type MutationCtx,
 } from "../_generated/server"
+import { mcpPermissionsInput } from "../schema"
 import { requireUserId } from "../trips"
 import { getCurrentUserId } from "../users"
-import { MAX_MCP_TOKEN_NAME_LENGTH, MAX_MCP_TOKENS } from "../../types/mcp"
+import {
+  DEFAULT_MCP_PERMISSIONS,
+  MAX_MCP_TOKEN_NAME_LENGTH,
+  MAX_MCP_TOKENS,
+  type McpPermissions,
+} from "../../types/mcp"
 import { hashSecret, randomSecret } from "./crypto"
 
 /* A write on each request makes requests conflict, so the time updates at most once in this interval */
@@ -29,7 +35,8 @@ async function insertToken(
   ctx: MutationCtx,
   userId: Id<"users">,
   name: string,
-  tokenHash: string
+  tokenHash: string,
+  permissions: McpPermissions
 ) {
   const label = name.trim()
   if (!label || label.length > MAX_MCP_TOKEN_NAME_LENGTH) {
@@ -50,7 +57,12 @@ async function insertToken(
     throw new ConvexError(`A token already has the name ${label}`)
   }
 
-  await ctx.db.insert("mcpTokens", { userId, name: label, tokenHash })
+  await ctx.db.insert("mcpTokens", {
+    userId,
+    name: label,
+    tokenHash,
+    permissions,
+  })
 }
 
 export const listMine = query({
@@ -69,6 +81,7 @@ export const listMine = query({
       .map((token) => ({
         _id: token._id,
         name: token.name,
+        permissions: token.permissions,
         createdAt: token._creationTime,
         lastUsedAt: token.lastUsedAt ?? null,
       }))
@@ -77,45 +90,75 @@ export const listMine = query({
 
 /* The token is in the response only. The server keeps its hash. */
 export const createMine = action({
-  args: { name: v.string() },
-  handler: async (ctx, { name }) => {
+  args: { name: v.string(), permissions: mcpPermissionsInput },
+  handler: async (ctx, { name, permissions }) => {
     if (!(await ctx.auth.getUserIdentity())) {
       throw new ConvexError("Not authenticated")
     }
     const { token, tokenHash } = await generateToken()
-    await ctx.runMutation(internal.mcp.tokens.insertMine, { name, tokenHash })
+    await ctx.runMutation(internal.mcp.tokens.insertMine, {
+      name,
+      tokenHash,
+      permissions,
+    })
     return token
   },
 })
 
 /* The action passes its auth to this mutation, so the token belongs to the signed-in user */
 export const insertMine = internalMutation({
-  args: { name: v.string(), tokenHash: v.string() },
-  handler: async (ctx, { name, tokenHash }) => {
-    await insertToken(ctx, await requireUserId(ctx), name, tokenHash)
+  args: {
+    name: v.string(),
+    tokenHash: v.string(),
+    permissions: mcpPermissionsInput,
+  },
+  handler: async (ctx, { name, tokenHash, permissions }) => {
+    const userId = await requireUserId(ctx)
+    await insertToken(ctx, userId, name, tokenHash, permissions)
+  },
+})
+
+async function getOwnToken(
+  ctx: MutationCtx,
+  userId: Id<"users">,
+  id: Id<"mcpTokens">
+): Promise<Doc<"mcpTokens">> {
+  const token = await ctx.db.get(id)
+  if (!token || token.userId !== userId || token.revokedAt) {
+    throw new ConvexError("Token not found")
+  }
+  return token
+}
+
+export const setPermissionsMine = mutation({
+  args: { id: v.id("mcpTokens"), permissions: mcpPermissionsInput },
+  handler: async (ctx, { id, permissions }) => {
+    await getOwnToken(ctx, await requireUserId(ctx), id)
+    await ctx.db.patch(id, { permissions })
   },
 })
 
 export const revokeMine = mutation({
   args: { id: v.id("mcpTokens") },
   handler: async (ctx, { id }) => {
-    const userId = await requireUserId(ctx)
-    const token = await ctx.db.get(id)
-    if (!token || token.userId !== userId) {
-      throw new ConvexError("Token not found")
-    }
-    if (!token.revokedAt) await ctx.db.patch(id, { revokedAt: Date.now() })
+    await getOwnToken(ctx, await requireUserId(ctx), id)
+    await ctx.db.patch(id, { revokedAt: Date.now() })
   },
 })
 
 export const create = internalAction({
-  args: { email: v.string(), name: v.string() },
-  handler: async (ctx, { email, name }) => {
+  args: {
+    email: v.string(),
+    name: v.string(),
+    permissions: v.optional(mcpPermissionsInput),
+  },
+  handler: async (ctx, { email, name, permissions }) => {
     const { token, tokenHash } = await generateToken()
     await ctx.runMutation(internal.mcp.tokens.insert, {
       email,
       name,
       tokenHash,
+      permissions: permissions ?? DEFAULT_MCP_PERMISSIONS,
     })
     return {
       token,
@@ -125,14 +168,19 @@ export const create = internalAction({
 })
 
 export const insert = internalMutation({
-  args: { email: v.string(), name: v.string(), tokenHash: v.string() },
-  handler: async (ctx, { email, name, tokenHash }) => {
+  args: {
+    email: v.string(),
+    name: v.string(),
+    tokenHash: v.string(),
+    permissions: mcpPermissionsInput,
+  },
+  handler: async (ctx, { email, name, tokenHash, permissions }) => {
     const user = await ctx.db
       .query("users")
       .withIndex("by_email", (q) => q.eq("email", email))
       .unique()
     if (!user) throw new ConvexError(`No user has the email ${email}`)
-    await insertToken(ctx, user._id, name, tokenHash)
+    await insertToken(ctx, user._id, name, tokenHash, permissions)
   },
 })
 
@@ -146,6 +194,7 @@ export const list = internalQuery({
         name: token.name,
         email: (await ctx.db.get(token.userId))?.email ?? null,
         createdAt: new Date(token._creationTime).toISOString(),
+        permissions: token.permissions,
         lastUsedAt: token.lastUsedAt
           ? new Date(token.lastUsedAt).toISOString()
           : null,
@@ -181,7 +230,11 @@ export const authenticate = internalMutation({
       if (isStale(token.lastUsedAt)) {
         await ctx.db.patch(token._id, { lastUsedAt: now })
       }
-      return { userId: token.userId, tokenName: token.name }
+      return {
+        userId: token.userId,
+        tokenName: token.name,
+        permissions: token.permissions,
+      }
     }
 
     const access = await ctx.db
@@ -196,6 +249,10 @@ export const authenticate = internalMutation({
     if (isStale(grant.lastUsedAt)) {
       await ctx.db.patch(grant._id, { lastUsedAt: now })
     }
-    return { userId: grant.userId, tokenName: `oauth:${grant.clientName}` }
+    return {
+      userId: grant.userId,
+      tokenName: `oauth:${grant.clientName}`,
+      permissions: grant.permissions,
+    }
   },
 })

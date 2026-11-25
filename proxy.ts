@@ -24,6 +24,11 @@ export function proxy(request: NextRequest) {
       return NextResponse.next();
     }
 
+    /* A share link uses the host of the page that made it, so the share page must work on each subdomain */
+    if (pathname.startsWith("/share/")) {
+      return NextResponse.next();
+    }
+
     // Skip if the path already starts with the subdomain prefix
     if (pathname.startsWith(`/${subdomain}`)) {
       return NextResponse.next();

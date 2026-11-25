@@ -1,8 +1,11 @@
-/* Trips with their days, stops, and stays, and the input checks that all trip modules share */
+/* Trips with their days, stops, and stays, their share links, and the input checks that all trip modules share */
 
 import { ConvexError, v, type Infer, type ObjectType } from "convex/values"
+import { internal } from "./_generated/api"
 import type { Doc, Id } from "./_generated/dataModel"
 import {
+  action,
+  internalMutation,
   mutation,
   query,
   type MutationCtx,
@@ -10,6 +13,7 @@ import {
 } from "./_generated/server"
 import { linkInput, transportInput } from "./schema"
 import { deleteFiles, resolveFileSources, uploadIds } from "./files"
+import { randomSecret } from "./mcp/crypto"
 import { cleanLinks } from "./urls"
 import { getCurrentUserId } from "./users"
 import {
@@ -179,6 +183,39 @@ export async function listTripSummaries(ctx: QueryCtx, userId: Id<"users">) {
   )
 }
 
+/* The owner view and the shared view return this same shape, so one UI shows both. A viewer of a shared link must not see the owner or the token. */
+async function loadTripDetail(ctx: QueryCtx, trip: Doc<"trips">) {
+  const { userId, shareToken, ...fields } = trip
+  const days = await listDays(ctx, trip._id)
+  const stops = await Promise.all(
+    (await listStops(ctx, trip._id)).map(async ({ userId, ...stop }) => {
+      const [thumbnailFile] = await resolveFileSources(
+        ctx,
+        stop.thumbnail ? [stop.thumbnail] : []
+      )
+      return {
+        ...stop,
+        files: await resolveFileSources(ctx, stop.attachments ?? []),
+        thumbnailFile: thumbnailFile ?? null,
+      }
+    })
+  )
+  stops.sort((a, b) => a.order - b.order)
+  const stays = (await listStays(ctx, trip._id)).map(
+    ({ userId, ...stay }) => stay
+  )
+
+  return {
+    ...fields,
+    food: trip.food ?? [],
+    stays,
+    days: days.map(({ userId, ...day }) => ({
+      ...day,
+      stops: stops.filter((stop) => stop.dayId === day._id),
+    })),
+  }
+}
+
 /* Null tells the client that the trip is gone, for example after a delete on the other client */
 export const get = query({
   args: { id: v.id("trips") },
@@ -189,32 +226,53 @@ export const get = query({
     const trip = await ctx.db.get(id)
     if (!trip || trip.userId !== userId) return null
 
-    const days = await listDays(ctx, id)
-    const stops = await Promise.all(
-      (await listStops(ctx, id)).map(async (stop) => {
-        const [thumbnailFile] = await resolveFileSources(
-          ctx,
-          stop.thumbnail ? [stop.thumbnail] : []
-        )
-        return {
-          ...stop,
-          files: await resolveFileSources(ctx, stop.attachments ?? []),
-          thumbnailFile: thumbnailFile ?? null,
-        }
-      })
-    )
-    stops.sort((a, b) => a.order - b.order)
-    const stays = await listStays(ctx, id)
-
     return {
-      ...trip,
-      food: trip.food ?? [],
-      stays,
-      days: days.map((day) => ({
-        ...day,
-        stops: stops.filter((stop) => stop.dayId === day._id),
-      })),
+      ...(await loadTripDetail(ctx, trip)),
+      shareToken: trip.shareToken ?? null,
     }
+  },
+})
+
+/* Public, so a viewer does not sign in. Null means that the link is wrong or that the owner stopped sharing. */
+export const getShared = query({
+  args: { token: v.string() },
+  handler: async (ctx, { token }) => {
+    const trip = await ctx.db
+      .query("trips")
+      .withIndex("by_share_token", (q) => q.eq("shareToken", token))
+      .unique()
+    if (!trip) return null
+    return await loadTripDetail(ctx, trip)
+  },
+})
+
+/* A query or a mutation gets seeded randomness, so the token comes from an action. A second call replaces the token, and the old link stops working. */
+export const share = action({
+  args: { id: v.id("trips") },
+  handler: async (ctx, { id }): Promise<string> => {
+    if (!(await ctx.auth.getUserIdentity())) {
+      throw new ConvexError("Not authenticated")
+    }
+    const token = randomSecret("")
+    await ctx.runMutation(internal.trips.setShareToken, { id, token })
+    return token
+  },
+})
+
+/* The action passes its auth to this mutation, so only the owner can share the trip */
+export const setShareToken = internalMutation({
+  args: { id: v.id("trips"), token: v.string() },
+  handler: async (ctx, { id, token }) => {
+    await getOwnTrip(ctx, await requireUserId(ctx), id)
+    await ctx.db.patch(id, { shareToken: token })
+  },
+})
+
+export const unshare = mutation({
+  args: { id: v.id("trips") },
+  handler: async (ctx, { id }) => {
+    await getOwnTrip(ctx, await requireUserId(ctx), id)
+    await ctx.db.patch(id, { shareToken: undefined })
   },
 })
 

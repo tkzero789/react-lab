@@ -21,7 +21,7 @@ import StayList from "./stay-list"
 import TripLegField from "./trip-leg-field"
 import TripLegSummary from "./trip-leg-summary"
 import { tripToMarkdown } from "../lib/export"
-import { formatVnd, sumCosts } from "../lib/money"
+import { formatVnd, sumBudget, sumCosts } from "../lib/money"
 import { useProvinceNames } from "../lib/provinces"
 import type { TripDetail } from "../types"
 
@@ -73,10 +73,11 @@ export default function TripPanel({ trip, onClose, onDeleted }: Props) {
   const stops = trip.days.flatMap((day) => day.stops)
   const spent = sumCosts(stops)
   const provinces = useProvinceNames(trip.days)
-  /* A day without a budget has no plan to compare, so its costs stay out of the meter */
-  const budgetDays = trip.days.filter((day) => day.budget !== undefined)
-  const budget = budgetDays.reduce((sum, day) => sum + (day.budget ?? 0), 0)
-  const budgetSpent = sumCosts(budgetDays.flatMap((day) => day.stops))
+  const {
+    dayCount: budgetDayCount,
+    budget,
+    spent: budgetSpent,
+  } = sumBudget(trip.days)
 
   /* The check icon confirms the copy in place, so the user does not need to read a toast */
   React.useEffect(() => {
@@ -133,19 +134,17 @@ export default function TripPanel({ trip, onClose, onDeleted }: Props) {
             <Stat label="Spent" value={formatVnd(spent)} />
             <Stat
               label="Budget"
-              value={budgetDays.length > 0 ? formatVnd(budget) : "Not set"}
+              value={budgetDayCount > 0 ? formatVnd(budget) : "Not set"}
             />
           </dl>
 
-          {budgetDays.length > 0 ? (
+          {budgetDayCount > 0 ? (
             <div className="flex flex-col gap-2">
               <BudgetMeter spent={budgetSpent} budget={budget} />
-              {budgetDays.length < trip.days.length ? (
+              {budgetDayCount < trip.days.length ? (
                 <p className="text-xs text-muted-foreground">
                   Only the{" "}
-                  {budgetDays.length === 1
-                    ? "day"
-                    : `${budgetDays.length} days`}{" "}
+                  {budgetDayCount === 1 ? "day" : `${budgetDayCount} days`}{" "}
                   with a budget count here
                 </p>
               ) : null}

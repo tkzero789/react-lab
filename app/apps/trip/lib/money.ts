@@ -47,3 +47,15 @@ export function parseVnd(text: string): number | null | undefined {
 export function sumCosts(items: { cost?: number }[]) {
   return items.reduce((total, item) => total + (item.cost ?? 0), 0)
 }
+
+/* A day without a budget has no plan to compare, so its costs stay out of the result */
+export function sumBudget(
+  days: { budget?: number; stops: { cost?: number }[] }[]
+) {
+  const budgetDays = days.filter((day) => day.budget !== undefined)
+  return {
+    dayCount: budgetDays.length,
+    budget: budgetDays.reduce((total, day) => total + (day.budget ?? 0), 0),
+    spent: sumCosts(budgetDays.flatMap((day) => day.stops)),
+  }
+}

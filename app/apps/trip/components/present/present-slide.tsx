@@ -1,9 +1,10 @@
 "use client"
 
-/* Slide content of the presentation: the trip overview and one slide for each day */
+/* Slide content of the presentation: the trip overview with all trip details, and one slide for each day */
 
 import {
   BanknoteIcon,
+  BedDoubleIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ExternalLinkIcon,
@@ -22,19 +23,26 @@ import { LinkList } from "../../../components/links-field"
 import StopImage from "../stop-image"
 import TripLegSummary from "../trip-leg-summary"
 import { formatDay, formatLongDay, formatRange } from "../../lib/dates"
-import { formatVnd, sumCosts } from "../../lib/money"
+import { formatVnd, sumBudget, sumCosts } from "../../lib/money"
 import { useProvinceNames } from "../../lib/provinces"
-import type { Day, Stop, TripDetail } from "../../types"
+import { formatStayDays } from "../../lib/stays"
+import { TRANSPORT_INFO } from "../../lib/transport"
+import type { Day, SharedTrip, Stay, Stop } from "../../types"
 
 export function OverviewSlide({
   trip,
+  selectedStayId,
   onOpenDay,
+  onSelectStay,
 }: {
-  trip: TripDetail
+  trip: SharedTrip
+  selectedStayId: Stay["_id"] | null
   onOpenDay: (index: number) => void
+  onSelectStay: (id: Stay["_id"]) => void
 }) {
   const stops = trip.days.flatMap((day) => day.stops)
   const total = sumCosts(stops)
+  const budget = sumBudget(trip.days)
   const provinces = useProvinceNames(trip.days)
   const range = formatRange(
     trip.days[0]?.date ?? null,
@@ -54,19 +62,28 @@ export function OverviewSlide({
           {[
             trip.days.length === 1 ? "1 day" : `${trip.days.length} days`,
             stops.length === 1 ? "1 stop" : `${stops.length} stops`,
+            trip.stays.length === 1 ? "1 stay" : null,
+            trip.stays.length > 1 ? `${trip.stays.length} stays` : null,
             total > 0 ? formatVnd(total) : null,
           ]
             .filter(Boolean)
             .join(" · ")}
         </p>
         <ProvinceList names={provinces} />
+        {budget.dayCount > 0 ? (
+          <BudgetMeter
+            spent={budget.spent}
+            budget={budget.budget}
+            className="mt-1 max-w-sm"
+          />
+        ) : null}
       </header>
 
       {trip.note ? <Note text={trip.note} /> : null}
       <LinkList links={trip.links} />
 
       {/* Arrival and departure frame the days, so the list reads in trip order */}
-      <div className="flex flex-col gap-1">
+      <Section title="Itinerary" inset>
         {trip.arrival ? (
           <TripLegSummary
             kind="arrival"
@@ -112,7 +129,24 @@ export function OverviewSlide({
             className="px-3 py-2.5"
           />
         ) : null}
-      </div>
+      </Section>
+
+      {trip.stays.length > 0 ? (
+        <Section title="Stays" inset>
+          <StayRows
+            stays={trip.stays}
+            days={trip.days}
+            selectedStayId={selectedStayId}
+            onSelectStay={onSelectStay}
+          />
+        </Section>
+      ) : null}
+
+      {trip.food.length > 0 ? (
+        <Section title="Food">
+          <LinkList links={trip.food} />
+        </Section>
+      ) : null}
     </article>
   )
 }
@@ -129,14 +163,21 @@ export function SummarySlide({ summary }: { summary: string }) {
 export function DaySlide({
   day,
   number,
+  stays,
   selectedStopId,
+  selectedStayId,
   onOpenStop,
+  onSelectStay,
 }: {
   day: Day
   number: number
+  /* The stays that cover this day */
+  stays: Stay[]
   /* The stop that the user clicked on the map */
   selectedStopId: Stop["_id"] | null
+  selectedStayId: Stay["_id"] | null
   onOpenStop: (id: Stop["_id"]) => void
+  onSelectStay: (id: Stay["_id"]) => void
 }) {
   const reduceMotion = useReducedMotion()
   const total = sumCosts(day.stops)
@@ -275,6 +316,19 @@ export function DaySlide({
       ) : (
         <p className="text-muted-foreground">No stops planned for this day.</p>
       )}
+
+      {/* The stay ends the day, so it comes after the stops */}
+      {stays.length > 0 ? (
+        <Section title={stays.length === 1 ? "Stay" : "Stays"} className="mt-2">
+          <div className="-mx-3">
+            <StayRows
+              stays={stays}
+              selectedStayId={selectedStayId}
+              onSelectStay={onSelectStay}
+            />
+          </div>
+        </Section>
+      ) : null}
     </article>
   )
 }
@@ -292,6 +346,8 @@ export function StopDetail({
   dayNumber: number
   onBack: () => void
 }) {
+  const transport = stop.transport ? TRANSPORT_INFO[stop.transport] : null
+
   return (
     <article className="mx-auto flex max-w-2xl flex-col gap-6 py-6 md:py-8">
       <Button
@@ -368,6 +424,16 @@ export function StopDetail({
             </Button>
           ) : null}
         </div>
+        {transport ? (
+          <p className="flex items-center gap-2.5">
+            <transport.icon
+              className="size-4.5 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="sr-only">Transport: </span>
+            <span>{transport.label}</span>
+          </p>
+        ) : null}
         {stop.cost ? (
           <p className="flex items-center gap-2.5">
             <BanknoteIcon
@@ -392,6 +458,109 @@ export function StopDetail({
         />
       ) : null}
     </article>
+  )
+}
+
+function Section({
+  title,
+  inset = false,
+  className,
+  children,
+}: {
+  title: string
+  /* Lines the title up with rows that have their own padding */
+  inset?: boolean
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <section className={cn("flex flex-col gap-2", className)}>
+      <h3
+        className={cn(
+          "text-sm font-medium text-muted-foreground",
+          inset && "px-3"
+        )}
+      >
+        {title}
+      </h3>
+      {children}
+    </section>
+  )
+}
+
+function StayRows({
+  stays,
+  days,
+  selectedStayId,
+  onSelectStay,
+}: {
+  stays: Stay[]
+  /* Shows the days of each stay. A day slide leaves it out, because its stays all cover that day. */
+  days?: Day[]
+  selectedStayId: Stay["_id"] | null
+  onSelectStay: (id: Stay["_id"]) => void
+}) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {stays.map((stay) => {
+        const isSelected = stay._id === selectedStayId
+        /* Only a stay with a pin can show on the map */
+        const canSelect = stay.coordinates !== undefined
+        const details = [
+          days ? formatStayDays(stay.dayIds, days) : null,
+          stay.location,
+        ].filter(Boolean)
+        return (
+          <li
+            key={stay._id}
+            aria-current={isSelected ? "true" : undefined}
+            className={cn(
+              "group/stay relative flex items-start gap-3 rounded-md px-3 py-2.5",
+              canSelect && "pressable",
+              isSelected
+                ? "bg-muted"
+                : canSelect &&
+                    "hover:bg-button-ghost-hover active:bg-button-ghost-hover"
+            )}
+          >
+            {/* The same mark as the stay pin, so the user can find the stay on the map */}
+            <span
+              aria-hidden
+              className="flex size-6 shrink-0 items-center justify-center rounded-md bg-trip-stay text-trip-stay-foreground"
+            >
+              <BedDoubleIcon className="size-3.5" />
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <p className="font-medium">
+                {canSelect ? (
+                  /* The button covers the row, so a click anywhere shows the stay. A button cannot hold the links, so it does not wrap the row. */
+                  <button
+                    type="button"
+                    aria-label={`Show ${stay.name} on the map`}
+                    onClick={() => onSelectStay(stay._id)}
+                    className="text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                  >
+                    {stay.name}
+                  </button>
+                ) : (
+                  stay.name
+                )}
+              </p>
+              {details.length > 0 ? (
+                <p className="truncate text-sm text-muted-foreground">
+                  {details.join(" · ")}
+                </p>
+              ) : null}
+              {stay.note ? <Note text={stay.note} small /> : null}
+              {/* Positioned after the cover button, so the links stay above it and get the click */}
+              <div className="relative empty:hidden">
+                <LinkList links={stay.links} />
+              </div>
+            </div>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 

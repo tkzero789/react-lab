@@ -277,7 +277,11 @@ export default defineSchema({
     departure: v.optional(tripLegInput),
     /* Markdown that the user pastes from an LLM. A text field is enough, because a summary is small and the user edits it. */
     summary: v.optional(v.string()),
-  }).index("by_user", ["userId"]),
+    /* Anyone with this token can view the trip. A token, not a flag, because a new token revokes a leaked link and the trip ID is not secret. */
+    shareToken: v.optional(v.string()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_share_token", ["shareToken"]),
   /* The trip dates come from its days, so the trip stores no date range */
   tripDays: defineTable({
     userId: v.id("users"),

@@ -60,6 +60,7 @@ import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { MAX_DAYS_PER_TRIP, MAX_STOPS_PER_DAY } from "@/types/trip"
 import NameInput from "./name-input"
+import ShareTrip from "./share-trip"
 import { formatDay, formatRange, toIsoDate } from "../lib/dates"
 import { formatCompactVnd, formatVnd, sumCosts } from "../lib/money"
 import StopImage from "./stop-image"
@@ -463,6 +464,7 @@ export default function TripItinerary({
               </TooltipContent>
             </Tooltip>
           ) : null}
+          <ShareTrip trip={trip} />
 
           <Tooltip>
             <TooltipTrigger

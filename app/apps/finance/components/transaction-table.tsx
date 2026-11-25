@@ -1,11 +1,11 @@
 "use client"
 
-/* Filterable transaction list with bulk budget moves and bulk delete */
+/* Searchable, filterable transaction list grouped by date, with bulk budget moves and bulk delete */
 
 import React from "react"
 import { useMutation } from "convex/react"
 import { format, parseISO } from "date-fns"
-import { XIcon } from "lucide-react"
+import { ReceiptTextIcon, SearchIcon, XIcon } from "lucide-react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,6 +18,18 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import {
   Select,
   SelectContent,
@@ -38,38 +50,54 @@ import { api } from "@/convex/_generated/api"
 import type { Id } from "@/convex/_generated/dataModel"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import { formatCents } from "../lib/money"
+import { LINK_ICONS, linkKind, linkLabel } from "../../lib/links"
 import {
+  ALL,
+  formatAccount,
+  formatAmount,
+  formatNet,
+  getAccountLabel,
+  getAmountClass,
   getBudgetKey,
-  PAYMENT_METHOD_LABELS,
-  PAYMENT_METHODS,
+  getBudgetLabel,
+  getTitle,
+  getTotals,
+  isSpending,
+  NO_ACCOUNT,
+  TRANSACTION_TYPES,
+  TYPE_LABELS,
   UNASSIGNED,
+  type Account,
+  type AccountKey,
   type Budget,
+  type BudgetFilter,
   type BudgetKey,
   type Transaction,
 } from "../lib/transactions"
-import TransactionActions from "./transaction-actions"
+import TransactionDetails from "./transaction-details"
 
-const ALL = "all"
+const COLUMN_COUNT = 5
 
 type Item<Value extends string = string> = { value: Value; label: string }
 
-function FilterSelect({
+function FilterSelect<Value extends string>({
+  label,
   items,
   value,
   onValueChange,
 }: {
-  items: Item[]
-  value: string
-  onValueChange: (value: string) => void
+  label: string
+  items: Item<Value>[]
+  value: Value
+  onValueChange: (value: Value) => void
 }) {
   return (
-    <Select
+    <Select<Value>
       items={items}
       value={value}
       onValueChange={(next) => next && onValueChange(next)}
     >
-      <SelectTrigger className="w-full lg:w-44">
+      <SelectTrigger aria-label={label} className="w-full sm:w-44">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -85,50 +113,92 @@ function FilterSelect({
   )
 }
 
-function Amount({ transaction }: { transaction: Transaction }) {
-  const isIncome = transaction.type === "income"
-  return (
-    <span className={cn("font-medium tabular-nums")}>
-      {isIncome ? "+" : "−"}
-      {formatCents(transaction.amountCents)}
-    </span>
-  )
+/* The list arrives sorted by date, newest first, so a new group starts when the date changes */
+function groupByDate(transactions: Transaction[]) {
+  const groups: { date: string; items: Transaction[] }[] = []
+  for (const t of transactions) {
+    const last = groups.at(-1)
+    if (last?.date === t.date) last.items.push(t)
+    else groups.push({ date: t.date, items: [t] })
+  }
+  return groups
+}
+
+type TypeFilter = typeof ALL | Transaction["type"]
+type AccountFilter = typeof ALL | AccountKey
+
+/* A transfer matches the account on both of its ends */
+function matchesAccount(t: Transaction, key: AccountKey) {
+  const ids =
+    t.type === "transfer" ? [t.accountId, t.toAccountId] : [t.accountId]
+  return key === NO_ACCOUNT ? ids.includes(undefined) : ids.includes(key)
 }
 
 type Props = {
   transactions: Transaction[]
   budgets: Budget[]
+  accounts: Account[]
+  budgetFilter: BudgetFilter
+  onBudgetFilterChange: (filter: BudgetFilter) => void
 }
 
-export default function TransactionTable({ transactions, budgets }: Props) {
+export default function TransactionTable({
+  transactions,
+  budgets,
+  accounts,
+  budgetFilter,
+  onBudgetFilterChange,
+}: Props) {
   const setBudget = useMutation(api.transactions.setBudget)
   const removeTransactions = useMutation(api.transactions.remove)
 
-  const [typeFilter, setTypeFilter] = React.useState(ALL)
-  const [budgetFilter, setBudgetFilter] = React.useState(ALL)
-  const [methodFilter, setMethodFilter] = React.useState(ALL)
+  const [search, setSearch] = React.useState("")
+  const [typeFilter, setTypeFilter] = React.useState<TypeFilter>(ALL)
+  const [accountFilter, setAccountFilter] = React.useState<AccountFilter>(ALL)
   const [selectedIds, setSelectedIds] = React.useState<Set<Id<"transactions">>>(
     () => new Set()
   )
+  const [detail, setDetail] = React.useState<Transaction | null>(null)
+  const [isDetailOpen, setIsDetailOpen] = React.useState(false)
+
+  function openDetail(transaction: Transaction) {
+    setDetail(transaction)
+    setIsDetailOpen(true)
+  }
 
   const budgetNames = new Map(budgets.map((b) => [b._id, b.name]))
+  const accountNames = new Map(accounts.map((a) => [a._id, formatAccount(a)]))
   const budgetItems: Item<BudgetKey>[] = [
     { value: UNASSIGNED, label: "Unassigned" },
     ...budgets.map((b) => ({ value: b._id, label: b.name })),
   ]
+  const query = search.trim().toLowerCase()
+  const isFiltered =
+    query !== "" ||
+    typeFilter !== ALL ||
+    budgetFilter !== ALL ||
+    accountFilter !== ALL
 
   const visible = transactions.filter((t) => {
     if (typeFilter !== ALL && t.type !== typeFilter) return false
-    if (budgetFilter === ALL && methodFilter === ALL) return true
-    if (t.type !== "expense") return false
-    if (budgetFilter !== ALL && getBudgetKey(t) !== budgetFilter) return false
-    if (methodFilter !== ALL && t.paymentMethod !== methodFilter) return false
-    return true
+    if (accountFilter !== ALL && !matchesAccount(t, accountFilter)) {
+      return false
+    }
+    if (budgetFilter !== ALL) {
+      if (!isSpending(t) || getBudgetKey(t) !== budgetFilter) return false
+    }
+    if (!query) return true
+    return [
+      t.merchant,
+      t.note,
+      getBudgetLabel(t, budgetNames),
+      getAccountLabel(t, accountNames),
+    ].some((text) => text?.toLowerCase().includes(query))
   })
 
   /* Derive the selection from the visible rows, so a bulk action never touches a hidden row */
   const selected = visible.filter((t) => selectedIds.has(t._id))
-  const selectedHasIncome = selected.some((t) => t.type === "income")
+  const selectedHasNoBudget = selected.some((t) => !isSpending(t))
   const allSelected = visible.length > 0 && selected.length === visible.length
 
   function toggle(id: Id<"transactions">, checked: boolean) {
@@ -146,6 +216,13 @@ export default function TransactionTable({ transactions, budgets }: Props) {
 
   function clearSelection() {
     setSelectedIds(new Set())
+  }
+
+  function clearFilters() {
+    setSearch("")
+    setTypeFilter(ALL)
+    setAccountFilter(ALL)
+    onBudgetFilterChange(ALL)
   }
 
   function handleMove(key: BudgetKey) {
@@ -167,47 +244,54 @@ export default function TransactionTable({ transactions, budgets }: Props) {
       .catch(() => toast.error("Could not delete transactions"))
   }
 
-  function getBudgetLabel(t: Transaction) {
-    if (t.type === "income") return "Income"
-    if (!t.budgetId) return "Unassigned"
-    return budgetNames.get(t.budgetId) ?? "Unknown"
-  }
-
-  function getDetails(t: Transaction) {
-    if (t.type === "income") return "Income"
-    return `${getBudgetLabel(t)} · ${PAYMENT_METHOD_LABELS[t.paymentMethod]}`
-  }
-
   return (
-    <section className="flex flex-col gap-3">
-      <h3 className="font-semibold">Transactions</h3>
-
-      <div className="flex flex-col gap-2 lg:flex-row">
-        <FilterSelect
+    <section aria-label="Transactions" className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <InputGroup className="sm:max-w-72 sm:flex-1">
+          <InputGroupAddon>
+            <SearchIcon />
+          </InputGroupAddon>
+          <InputGroupInput
+            type="search"
+            aria-label="Search merchants, notes, budgets, and accounts"
+            placeholder="Search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </InputGroup>
+        <FilterSelect<TypeFilter>
+          label="Type"
           value={typeFilter}
           onValueChange={setTypeFilter}
           items={[
             { value: ALL, label: "All types" },
-            { value: "expense", label: "Expenses" },
-            { value: "income", label: "Income" },
-          ]}
-        />
-        <FilterSelect
-          value={budgetFilter}
-          onValueChange={setBudgetFilter}
-          items={[{ value: ALL, label: "All budgets" }, ...budgetItems]}
-        />
-        <FilterSelect
-          value={methodFilter}
-          onValueChange={setMethodFilter}
-          items={[
-            { value: ALL, label: "All payment methods" },
-            ...PAYMENT_METHODS.map((m) => ({
-              value: m,
-              label: PAYMENT_METHOD_LABELS[m],
+            ...TRANSACTION_TYPES.map((value) => ({
+              value,
+              label: TYPE_LABELS[value],
             })),
           ]}
         />
+        <FilterSelect<BudgetFilter>
+          label="Budget"
+          value={budgetFilter}
+          onValueChange={onBudgetFilterChange}
+          items={[{ value: ALL, label: "All budgets" }, ...budgetItems]}
+        />
+        <FilterSelect<AccountFilter>
+          label="Account"
+          value={accountFilter}
+          onValueChange={setAccountFilter}
+          items={[
+            { value: ALL, label: "All accounts" },
+            ...accounts.map((a) => ({ value: a._id, label: formatAccount(a) })),
+            { value: NO_ACCOUNT, label: "Not shown" },
+          ]}
+        />
+        {isFiltered && (
+          <Button variant="ghost" onClick={clearFilters} className="self-start">
+            Clear filters
+          </Button>
+        )}
       </div>
 
       {selected.length > 0 && (
@@ -223,10 +307,13 @@ export default function TransactionTable({ transactions, budgets }: Props) {
           <span className="text-sm font-medium tabular-nums">
             {selected.length} selected
           </span>
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {formatNet(getTotals(selected).netCents)}
+          </span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {selectedHasIncome ? (
+            {selectedHasNoBudget ? (
               <span className="text-xs text-muted-foreground">
-                Income has no budget
+                Income and transfers have no budget
               </span>
             ) : (
               <Select<BudgetKey>
@@ -280,110 +367,171 @@ export default function TransactionTable({ transactions, budgets }: Props) {
       )}
 
       {visible.length === 0 ? (
-        <p className="rounded-md border border-dashed py-8 text-center text-sm text-muted-foreground">
-          {transactions.length === 0
-            ? "No transactions this month."
-            : "No transactions match your filters."}
-        </p>
+        <Empty className="rounded-md border p-6 md:p-8">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <ReceiptTextIcon />
+            </EmptyMedia>
+            <EmptyTitle>
+              {transactions.length === 0
+                ? "No transactions this month"
+                : "No matches"}
+            </EmptyTitle>
+            <EmptyDescription>
+              {transactions.length === 0
+                ? "Add a transaction, and it shows here."
+                : "No transactions match your search and filters."}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
-        <>
-          <div className="hidden rounded-md border md:block">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10 pl-4">
-                    <Checkbox
-                      checked={allSelected}
-                      indeterminate={selected.length > 0 && !allSelected}
-                      onCheckedChange={toggleAll}
-                      aria-label="Select all transactions"
-                    />
-                  </TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Note</TableHead>
-                  <TableHead>Budget</TableHead>
-                  <TableHead>Paid with</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead className="w-12" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {visible.map((t) => (
-                  <TableRow
-                    key={t._id}
-                    data-state={selectedIds.has(t._id) ? "selected" : undefined}
-                  >
-                    <TableCell className="pl-4">
-                      <Checkbox
-                        checked={selectedIds.has(t._id)}
-                        onCheckedChange={(checked) => toggle(t._id, checked)}
-                        aria-label="Select transaction"
-                      />
+        <div className="rounded-md border">
+          <Table className="min-w-2xl">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-10 pl-4">
+                  <Checkbox
+                    checked={allSelected}
+                    indeterminate={selected.length > 0 && !allSelected}
+                    onCheckedChange={toggleAll}
+                    aria-label="Select all transactions"
+                  />
+                </TableHead>
+                <TableHead>Description</TableHead>
+                <TableHead>Budget</TableHead>
+                <TableHead>Account</TableHead>
+                <TableHead className="pr-4 text-right">Amount</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {groupByDate(visible).map((group) => (
+                <React.Fragment key={group.date}>
+                  <TableRow className="bg-muted hover:bg-muted">
+                    <TableCell colSpan={COLUMN_COUNT - 1} className="pl-4">
+                      <span className="text-xs font-medium">
+                        {format(parseISO(group.date), "EEE, MMM d")}
+                      </span>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {format(parseISO(t.date), "MMM d")}
-                    </TableCell>
-                    <TableCell className="max-w-64 truncate">
-                      {t.note ?? (
-                        <span className="text-muted-foreground">No note</span>
-                      )}
-                    </TableCell>
-                    <TableCell>{getBudgetLabel(t)}</TableCell>
-                    <TableCell>
-                      {t.type === "expense" &&
-                        PAYMENT_METHOD_LABELS[t.paymentMethod]}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Amount transaction={t} />
-                    </TableCell>
-                    <TableCell>
-                      <TransactionActions transaction={t} budgets={budgets} />
+                    <TableCell className="pr-4 text-right text-xs text-muted-foreground tabular-nums">
+                      {formatNet(getTotals(group.items).netCents)}
                     </TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                  {group.items.map((t) => (
+                    <TableRow
+                      key={t._id}
+                      data-state={
+                        selectedIds.has(t._id) ? "selected" : undefined
+                      }
+                      onClick={() => openDetail(t)}
+                      className="pressable cursor-pointer active:bg-muted"
+                    >
+                      {/* A click on the checkbox selects the row, so it must not open the row */}
+                      <TableCell
+                        className="pl-4"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Checkbox
+                          checked={selectedIds.has(t._id)}
+                          onCheckedChange={(checked) => toggle(t._id, checked)}
+                          aria-label="Select transaction"
+                        />
+                      </TableCell>
+                      <TableCell className="max-w-72">
+                        <Description transaction={t} />
+                      </TableCell>
+                      <TableCell>{getBudgetLabel(t, budgetNames)}</TableCell>
+                      <TableCell className="max-w-56 truncate">
+                        {getAccountLabel(t, accountNames) ?? (
+                          <span className="text-muted-foreground">
+                            Not shown
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell
+                        className={cn(
+                          "pr-4 text-right font-medium tabular-nums",
+                          getAmountClass(t)
+                        )}
+                      >
+                        {formatAmount(t)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </React.Fragment>
+              ))}
+            </TableBody>
+          </Table>
+          <div className="flex flex-wrap justify-between gap-2 border-t px-4 py-3 text-sm tabular-nums">
+            <span className="text-muted-foreground">
+              {isFiltered
+                ? `${visible.length} of ${transactions.length} transactions`
+                : `${transactions.length} transactions`}
+            </span>
+            <span className="font-medium">
+              Net {formatNet(getTotals(visible).netCents)}
+            </span>
           </div>
-
-          <ul className="flex flex-col divide-y rounded-md border md:hidden">
-            <li className="flex items-center gap-3 px-3 py-2">
-              <Checkbox
-                checked={allSelected}
-                indeterminate={selected.length > 0 && !allSelected}
-                onCheckedChange={toggleAll}
-                aria-label="Select all transactions"
-              />
-              <span className="text-xs text-muted-foreground">Select all</span>
-            </li>
-            {visible.map((t) => (
-              <li
-                key={t._id}
-                className={cn(
-                  "flex items-center gap-3 px-3 py-2",
-                  selectedIds.has(t._id) && "bg-muted"
-                )}
-              >
-                <Checkbox
-                  checked={selectedIds.has(t._id)}
-                  onCheckedChange={(checked) => toggle(t._id, checked)}
-                  aria-label="Select transaction"
-                />
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="truncate text-sm font-medium">
-                    {t.note ?? getDetails(t)}
-                  </span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {format(parseISO(t.date), "MMM d")}
-                    {t.note && ` · ${getDetails(t)}`}
-                  </span>
-                </div>
-                <Amount transaction={t} />
-                <TransactionActions transaction={t} budgets={budgets} />
-              </li>
-            ))}
-          </ul>
-        </>
+        </div>
       )}
+
+      <TransactionDetails
+        transaction={detail}
+        open={isDetailOpen}
+        onOpenChange={setIsDetailOpen}
+        budgets={budgets}
+        accounts={accounts}
+      />
     </section>
+  )
+}
+
+/* The merchant on top, the note below it when both exist, and an icon for each source link */
+function Description({ transaction }: { transaction: Transaction }) {
+  const title = getTitle(transaction)
+  const detail = transaction.merchant ? transaction.note : undefined
+  const links = transaction.links ?? []
+
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      {/* The click goes up to the row, which opens it. The button gives keyboard users a way to open the row. */}
+      <button
+        type="button"
+        className="flex min-w-0 flex-col rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <span className="truncate">
+          {title ?? (
+            <span className="text-muted-foreground">No description</span>
+          )}
+        </span>
+        {detail && (
+          <span className="truncate text-xs text-muted-foreground">
+            {detail}
+          </span>
+        )}
+      </button>
+      {links.length > 0 && (
+        <div className="flex shrink-0 items-center">
+          {links.map((link, index) => {
+            const Icon = LINK_ICONS[linkKind(link.url)]
+            const label = linkLabel(link)
+            return (
+              <a
+                key={`${link.url}#${index}`}
+                href={link.url}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`Open ${label}`}
+                title={label}
+                /* The link opens in a new tab, so it must not also open the row */
+                onClick={(e) => e.stopPropagation()}
+                className="flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-button-ghost-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Icon className="size-4" aria-hidden />
+              </a>
+            )
+          })}
+        </div>
+      )}
+    </div>
   )
 }

@@ -17,6 +17,9 @@ export default function MonthSwitcher({ month, onMonthChange }: Props) {
 
   return (
     <div className="flex items-center gap-2">
+      <p className="text-sm font-medium tabular-nums" aria-live="polite">
+        {format(month, "MMMM yyyy")}
+      </p>
       <ButtonGroup>
         <Button
           variant="muted"
@@ -43,7 +46,6 @@ export default function MonthSwitcher({ month, onMonthChange }: Props) {
           <ChevronRight />
         </Button>
       </ButtonGroup>
-      <h2 className="text-base font-semibold">{format(month, "MMMM yyyy")}</h2>
     </div>
   )
 }

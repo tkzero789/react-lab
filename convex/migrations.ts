@@ -80,3 +80,36 @@ export const runBackfillMcpPermissions = migrations.runner([
   internal.migrations.backfillMcpTokenPermissions,
   internal.migrations.backfillOauthGrantPermissions,
 ])
+
+const LEGACY_ACCOUNT_NAMES = {
+  credit: "Credit card",
+  debit: "Debit card",
+  cash: "Cash",
+} as const
+
+/* Each payment method becomes one account per user. The query sees the inserts of the same batch, so a user gets one account per method. */
+export const backfillTransactionAccounts = migrations.define({
+  table: "transactions",
+  migrateOne: async (ctx, transaction) => {
+    if (transaction.type !== "expense" || !transaction.paymentMethod) return
+    if (transaction.accountId) return { paymentMethod: undefined }
+    const kind = transaction.paymentMethod
+    const name = LEGACY_ACCOUNT_NAMES[kind]
+    const accounts = await ctx.db
+      .query("accounts")
+      .withIndex("by_user", (q) => q.eq("userId", transaction.userId))
+      .collect()
+    const accountId =
+      accounts.find((a) => a.kind === kind && a.name === name)?._id ??
+      (await ctx.db.insert("accounts", {
+        userId: transaction.userId,
+        name,
+        kind,
+      }))
+    return { accountId, paymentMethod: undefined }
+  },
+})
+
+export const runBackfillTransactionAccounts = migrations.runner(
+  internal.migrations.backfillTransactionAccounts
+)

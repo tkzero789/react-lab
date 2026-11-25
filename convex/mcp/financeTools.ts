@@ -5,7 +5,14 @@ import { z } from "zod"
 import { internal } from "../_generated/api"
 import type { Id } from "../_generated/dataModel"
 import type { ActionCtx } from "../_generated/server"
-import { MAX_NAME_LENGTH, MAX_NOTE_LENGTH } from "../../types/finance"
+import {
+  LAST4_PATTERN,
+  MAX_EXTERNAL_ID_LENGTH,
+  MAX_MERCHANT_LENGTH,
+  MAX_NAME_LENGTH,
+  MAX_NOTE_LENGTH,
+} from "../../types/finance"
+import { MAX_LINK_LABEL_LENGTH, MAX_LINKS } from "../../types/links"
 import type { McpAccess } from "../../types/mcp"
 import {
   additive,
@@ -17,12 +24,20 @@ import {
 } from "./shared"
 
 export function financeInstructions(access: McpAccess) {
-  return `Finance: track income, expenses, and monthly budgets in the React Lab finance app.
+  return `Finance: track spending, income, and monthly budgets in the React Lab finance app.
 Money is US dollars as whole cents: $12.50 is 1250.
-An expense has a payment method (credit, debit, or cash) and an optional budget. Income has neither.
+A transaction has a type:
+- expense: money out. It can have a budget, such as Groceries.
+- refund: money back for an expense. It subtracts from the spend of its budget.
+- income: money in, such as a salary.
+- transfer: money between two accounts of the user, such as a credit card payment. It is not spend or income.
+An account is a card, a bank account, or cash. accountId is the account that pays, gets the money, or sends the transfer. Leave it out when the source does not show the account.
+merchant is the shop or payer only, such as "Amazon.com". Put order details, such as an order number, in the note.
+links holds source links, such as the receipt email. A list field, such as links, replaces the whole list.
 ${
   access === "write"
-    ? "Call list_budgets to get budget IDs before you assign an expense to a budget."
+    ? `Call list_budgets and list_accounts to get IDs before you add transactions. Create an account when the user names a card that is not in the list.
+When you import from a source such as email, send externalId with the message ID. The tool skips a transaction with an externalId that it added before, so an import can run again.`
     : "This connection can only read finance data."
 }`
 }
@@ -35,33 +50,122 @@ const cents = z
 const note = z
   .string()
   .max(MAX_NOTE_LENGTH)
-  .describe("Plain text, such as the shop name. An empty string removes it.")
-const paymentMethod = z.enum(["credit", "debit", "cash"])
+  .describe(
+    "Plain text details, such as the items or an order number. An empty string removes it."
+  )
+const merchant = z
+  .string()
+  .max(MAX_MERCHANT_LENGTH)
+  .describe(
+    'The shop or payer only, such as "Amazon.com" or "Costco #1262". An empty string removes it.'
+  )
+const link = z.object({
+  url: z.string().url(),
+  label: z
+    .string()
+    .max(MAX_LINK_LABEL_LENGTH)
+    .optional()
+    .describe('Short label, such as "Receipt email"'),
+})
+const links = z
+  .array(link)
+  .max(MAX_LINKS)
+  .describe(
+    "Source links, such as the receipt email. Replaces the whole list. Send the existing links too, or the app removes them."
+  )
 const budgetId = z.string().describe("Budget ID from list_budgets")
+const accountId = z.string().describe("Account ID from list_accounts")
+const accountKind = z
+  .enum(["credit", "debit", "bank", "cash"])
+  .describe("Credit card, debit card, bank account, or cash")
+const last4 = z
+  .string()
+  .regex(LAST4_PATTERN)
+  .describe("Last 4 digits of the card or account number")
 const transactionId = z
   .string()
   .describe("Transaction ID from list_transactions")
 const budgetName = z.string().min(1).max(MAX_NAME_LENGTH)
+const accountName = z
+  .string()
+  .min(1)
+  .max(MAX_NAME_LENGTH)
+  .describe(
+    'Card or account name without the digits, such as "Chase Sapphire Preferred"'
+  )
 const monthlyLimit = cents.describe(
   "Monthly spend limit in US cents. $500 is 50000."
 )
 
+const transactionBase = {
+  amountCents: cents,
+  date,
+  merchant: merchant.optional(),
+  note: note.optional(),
+  links: links.optional(),
+  accountId: accountId.optional(),
+  externalId: z
+    .string()
+    .min(1)
+    .max(MAX_EXTERNAL_ID_LENGTH)
+    .optional()
+    .describe(
+      "ID from the source, such as the Gmail message ID. The tool skips a transaction with an externalId that it added before."
+    ),
+}
+
 const newTransaction = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("expense"),
-    amountCents: cents,
-    date,
-    note: note.optional(),
-    paymentMethod,
+    ...transactionBase,
     budgetId: budgetId.optional(),
   }),
   z.object({
-    type: z.literal("income"),
-    amountCents: cents,
-    date,
-    note: note.optional(),
+    type: z.literal("refund"),
+    ...transactionBase,
+    budgetId: budgetId.optional(),
+  }),
+  z.object({ type: z.literal("income"), ...transactionBase }),
+  z.object({
+    type: z.literal("transfer"),
+    ...transactionBase,
+    accountId: accountId
+      .optional()
+      .describe("Account ID from list_accounts that sends the money"),
+    toAccountId: accountId.describe(
+      "Account ID from list_accounts that gets the money, such as the credit card that the user pays"
+    ),
   }),
 ])
+
+/* The MCP input has string IDs. Convex checks each ID again when the mutation runs. */
+function toTransactionInput({
+  externalId,
+  ...transaction
+}: z.infer<typeof newTransaction>) {
+  const accountId = transaction.accountId as Id<"accounts"> | undefined
+  if (transaction.type === "expense" || transaction.type === "refund") {
+    return {
+      externalId,
+      transaction: {
+        ...transaction,
+        accountId,
+        budgetId: transaction.budgetId as Id<"budgets"> | undefined,
+      },
+    }
+  }
+  if (transaction.type === "transfer") {
+    return {
+      externalId,
+      transaction: {
+        ...transaction,
+        accountId,
+        toAccountId: transaction.toAccountId as Id<"accounts">,
+      },
+    }
+  }
+  return { externalId, transaction: { ...transaction, accountId } }
+}
 
 export function registerFinanceTools(
   server: McpServer,
@@ -79,6 +183,19 @@ export function registerFinanceTools(
     async () =>
       run("list_budgets", {}, () =>
         ctx.runQuery(internal.mcp.finance.listBudgets, { userId })
+      )
+  )
+
+  server.registerTool(
+    "list_accounts",
+    {
+      description:
+        "List the user's cards, bank accounts, and cash, with the last 4 digits",
+      annotations: readOnly,
+    },
+    async () =>
+      run("list_accounts", {}, () =>
+        ctx.runQuery(internal.mcp.finance.listAccounts, { userId })
       )
   )
 
@@ -105,56 +222,64 @@ export function registerFinanceTools(
     "add_transactions",
     {
       description:
-        "Add income or expense transactions. If one is not valid, the tool adds none.",
+        "Add transactions. If one is not valid, the tool adds none. skippedExternalIds lists the externalIds that exist, so the tool did not add them again.",
       inputSchema: { transactions: z.array(newTransaction).min(1) },
       annotations: additive,
     },
     async (args) =>
-      run("add_transactions", args, async () => ({
-        transactionIds: await ctx.runMutation(
-          internal.mcp.finance.addTransactions,
-          {
-            userId,
-            transactions: args.transactions.map((transaction) =>
-              transaction.type === "expense"
-                ? {
-                    ...transaction,
-                    budgetId: transaction.budgetId as Id<"budgets"> | undefined,
-                  }
-                : transaction
-            ),
-          }
-        ),
-      }))
+      run("add_transactions", args, () =>
+        ctx.runMutation(internal.mcp.finance.addTransactions, {
+          userId,
+          transactions: args.transactions.map(toTransactionInput),
+        })
+      )
   )
 
   server.registerTool(
     "update_transaction",
     {
       description:
-        "Change a transaction. Only the fields that you send change. A change to income removes the payment method and budget. A change to expense needs a paymentMethod.",
+        "Change a transaction. Only the fields that you send change. A change of type removes the fields that the new type does not have, such as the budget of an expense that becomes a transfer.",
       inputSchema: {
         transactionId,
-        type: z.enum(["expense", "income"]).optional(),
+        type: z.enum(["expense", "refund", "income", "transfer"]).optional(),
         amountCents: cents.optional(),
         date: date.optional(),
+        merchant: merchant.optional(),
         note: note.optional(),
-        paymentMethod: paymentMethod.optional(),
+        links: links.optional(),
+        accountId: accountId
+          .nullable()
+          .optional()
+          .describe("Account ID from list_accounts. Null removes the account."),
         budgetId: budgetId
           .nullable()
           .optional()
-          .describe("Budget ID from list_budgets. Null removes the budget."),
+          .describe(
+            "Budget ID from list_budgets, for an expense or a refund. Null removes the budget."
+          ),
+        toAccountId: accountId
+          .nullable()
+          .optional()
+          .describe(
+            "Account ID from list_accounts that gets a transfer. Null removes it."
+          ),
       },
       annotations: edit,
     },
-    async ({ transactionId, budgetId, ...args }) =>
-      run("update_transaction", { transactionId, budgetId, ...args }, () =>
-        ctx.runMutation(internal.mcp.finance.updateTransactionFields, {
-          userId,
-          id: transactionId as Id<"transactions">,
-          budgetId: budgetId as Id<"budgets"> | null | undefined,
-          ...args,
-        })
+    async ({ transactionId, accountId, budgetId, toAccountId, ...args }) =>
+      run(
+        "update_transaction",
+        { transactionId, accountId, budgetId, toAccountId, ...args },
+        () =>
+          ctx.runMutation(internal.mcp.finance.updateTransactionFields, {
+            userId,
+            id: transactionId as Id<"transactions">,
+            accountId: accountId as Id<"accounts"> | null | undefined,
+            budgetId: budgetId as Id<"budgets"> | null | undefined,
+            toAccountId: toAccountId as Id<"accounts"> | null | undefined,
+            ...args,
+          })
       )
   )
 
@@ -237,6 +362,75 @@ export function registerFinanceTools(
           userId,
           id: args.budgetId as Id<"budgets">,
           moveTo: args.moveTo as Id<"budgets"> | undefined,
+        })
+      )
+  )
+
+  server.registerTool(
+    "create_account",
+    {
+      description:
+        "Create a card, bank account, or cash account. The name and the last 4 digits together must be unique.",
+      inputSchema: {
+        name: accountName,
+        kind: accountKind,
+        last4: last4.optional(),
+      },
+      annotations: additive,
+    },
+    async (args) =>
+      run("create_account", args, async () => ({
+        accountId: await ctx.runMutation(internal.mcp.finance.addAccount, {
+          userId,
+          ...args,
+        }),
+      }))
+  )
+
+  server.registerTool(
+    "update_account",
+    {
+      description: "Change an account. Only the fields that you send change.",
+      inputSchema: {
+        accountId,
+        name: accountName.optional(),
+        kind: accountKind.optional(),
+        last4: last4
+          .nullable()
+          .optional()
+          .describe("Last 4 digits. Null removes them."),
+      },
+      annotations: edit,
+    },
+    async ({ accountId, ...args }) =>
+      run("update_account", { accountId, ...args }, () =>
+        ctx.runMutation(internal.mcp.finance.updateAccountFields, {
+          userId,
+          id: accountId as Id<"accounts">,
+          ...args,
+        })
+      )
+  )
+
+  server.registerTool(
+    "delete_account",
+    {
+      description:
+        "Delete an account. Its transactions stay, and move to moveTo, or have no account without it.",
+      inputSchema: {
+        accountId,
+        moveTo: accountId
+          .optional()
+          .describe("Account ID from list_accounts that gets the transactions"),
+      },
+      annotations: destructive,
+    },
+    async (args) =>
+      run("delete_account", args, () =>
+        ctx.runMutation(internal.mcp.finance.removeAccount, {
+          userId,
+          id: args.accountId as Id<"accounts">,
+          moveTo: args.moveTo as Id<"accounts"> | undefined,
         })
       )
   )

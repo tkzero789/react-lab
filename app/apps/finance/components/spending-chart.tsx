@@ -1,8 +1,14 @@
 "use client"
 
-/* Running income and expense totals across the selected month */
+/* Running spending total for the selected month next to the same total for the month before */
 
-import { format, getDaysInMonth, isSameMonth, setDate } from "date-fns"
+import {
+  format,
+  getDaysInMonth,
+  isSameMonth,
+  setDate,
+  subMonths,
+} from "date-fns"
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 import {
   ChartContainer,
@@ -13,54 +19,81 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart"
 import { formatCents, formatCompactCents } from "../lib/money"
-import type { Transaction } from "../lib/transactions"
+import { isSpending, spendCents, type Transaction } from "../lib/transactions"
 
-/* The repo chart tokens are gray. These hues pass the palette validator on both card surfaces. */
+/* The repo chart tokens are gray. This hue passes the palette validator on both card surfaces. */
 const config = {
-  income: { label: "Income", theme: { light: "#2a78d6", dark: "#3987e5" } },
-  expenses: { label: "Expenses", theme: { light: "#eb6834", dark: "#d95926" } },
+  current: {
+    label: "This month",
+    theme: { light: "#eb6834", dark: "#d95926" },
+  },
+  previous: { label: "Last month", color: "var(--muted-foreground)" },
 } satisfies ChartConfig
 
-type Point = { day: number; income: number; expenses: number }
+type Point = { day: number; current?: number; previous?: number }
 
-function getRunningTotals(month: Date, transactions: Transaction[]) {
-  const today = new Date()
-  /* Stop at today, so the lines do not show a flat future */
-  const lastDay = isSameMonth(month, today)
-    ? today.getDate()
-    : getDaysInMonth(month)
-
-  const daily = new Map<number, { income: number; expenses: number }>()
+function getRunningSpend(transactions: Transaction[], lastDay: number) {
+  const daily = new Map<number, number>()
   for (const t of transactions) {
+    if (!isSpending(t)) continue
     const day = Number(t.date.slice(8, 10))
-    const totals = daily.get(day) ?? { income: 0, expenses: 0 }
-    if (t.type === "income") totals.income += t.amountCents
-    else totals.expenses += t.amountCents
-    daily.set(day, totals)
+    daily.set(day, (daily.get(day) ?? 0) + spendCents(t))
   }
 
-  const points: Point[] = []
-  let income = 0
-  let expenses = 0
+  const totals: number[] = []
+  let total = 0
   for (let day = 1; day <= lastDay; day++) {
-    income += daily.get(day)?.income ?? 0
-    expenses += daily.get(day)?.expenses ?? 0
-    points.push({ day, income, expenses })
+    total += daily.get(day) ?? 0
+    totals.push(total)
   }
-  return points
+  return totals
 }
 
 type Props = {
   month: Date
   transactions: Transaction[]
+  lastMonthTransactions?: Transaction[]
 }
 
-export default function SpendingChart({ month, transactions }: Props) {
-  const data = getRunningTotals(month, transactions)
+export default function SpendingChart({
+  month,
+  transactions,
+  lastMonthTransactions = [],
+}: Props) {
+  const today = new Date()
+  const previousMonth = subMonths(month, 1)
+  /* Stop at today, so the line does not show a flat future */
+  const lastDay = isSameMonth(month, today)
+    ? today.getDate()
+    : getDaysInMonth(month)
+
+  const current = getRunningSpend(transactions, lastDay)
+  const previous = getRunningSpend(
+    lastMonthTransactions,
+    getDaysInMonth(previousMonth)
+  )
+  const dayCount = Math.max(getDaysInMonth(month), previous.length)
+  const data: Point[] = Array.from({ length: dayCount }, (_, i) => ({
+    day: i + 1,
+    current: current[i],
+    previous: previous[i],
+  }))
+
+  const spentSoFar = current.at(-1) ?? 0
+  /* A shorter last month has no value for this day, so use its last total */
+  const previousSoFar = previous[lastDay - 1] ?? previous.at(-1) ?? 0
+  const differenceCents = spentSoFar - previousSoFar
 
   return (
-    <section className="flex flex-col gap-3 rounded-md border p-4">
-      <h3 className="font-semibold">Income vs spending</h3>
+    <section className="flex min-w-0 flex-col gap-3 rounded-md border p-4">
+      <div className="flex flex-col gap-1">
+        <h2 className="font-semibold">Spending so far</h2>
+        <p className="text-sm text-muted-foreground tabular-nums">
+          {differenceCents === 0
+            ? "Same as last month by this day"
+            : `${formatCents(Math.abs(differenceCents))} ${differenceCents > 0 ? "more" : "less"} than last month by this day`}
+        </p>
+      </div>
       <ChartContainer config={config} className="h-56 w-full">
         <LineChart data={data} margin={{ left: 0, right: 8, top: 8 }}>
           <CartesianGrid vertical={false} />
@@ -80,9 +113,13 @@ export default function SpendingChart({ month, transactions }: Props) {
           <ChartTooltip
             content={
               <ChartTooltipContent
-                labelFormatter={(_, payload) =>
-                  format(setDate(month, payload[0]?.payload.day), "MMM d")
-                }
+                labelFormatter={(_, payload) => {
+                  const day: number = payload[0]?.payload.day
+                  /* Last month can be longer, and setDate rolls an extra day into the next month */
+                  return day <= getDaysInMonth(month)
+                    ? format(setDate(month, day), "MMM d")
+                    : `Day ${day}`
+                }}
                 formatter={(value, name, item) => (
                   <>
                     <div
@@ -104,17 +141,18 @@ export default function SpendingChart({ month, transactions }: Props) {
           />
           <ChartLegend content={<ChartLegendContent />} />
           <Line
-            dataKey="income"
+            dataKey="previous"
             type="linear"
-            stroke="var(--color-income)"
+            stroke="var(--color-previous)"
             strokeWidth={2}
+            strokeDasharray="4 4"
             dot={false}
             activeDot={{ r: 4 }}
           />
           <Line
-            dataKey="expenses"
+            dataKey="current"
             type="linear"
-            stroke="var(--color-expenses)"
+            stroke="var(--color-current)"
             strokeWidth={2}
             dot={false}
             activeDot={{ r: 4 }}

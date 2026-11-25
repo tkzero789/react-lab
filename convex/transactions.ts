@@ -1,4 +1,4 @@
-/* Income and expense transactions for the finance app */
+/* Expense, refund, income, and transfer transactions for the finance app */
 
 import { ConvexError, v, type Infer } from "convex/values"
 import type { Id } from "./_generated/dataModel"
@@ -8,20 +8,41 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server"
+import { getOwnAccount } from "./accounts"
 import { getOwnBudget } from "./budgets"
-import { expenseInput, incomeInput } from "./schema"
+import { expenseInput, incomeInput, refundInput, transferInput } from "./schema"
+import { cleanLinks } from "./urls"
 import { getCurrentUserId } from "./users"
-import { MAX_NOTE_LENGTH } from "../types/finance"
+import {
+  MAX_EXTERNAL_ID_LENGTH,
+  MAX_MERCHANT_LENGTH,
+  MAX_NOTE_LENGTH,
+} from "../types/finance"
 
 const MONTH_PATTERN = /^\d{4}-\d{2}$/
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 
-export const transactionInput = v.union(expenseInput, incomeInput)
+export const transactionInput = v.union(
+  expenseInput,
+  refundInput,
+  incomeInput,
+  transferInput
+)
+
+export type TransactionInput = Infer<typeof transactionInput>
+
+function cleanText(value: string | undefined, max: number, field: string) {
+  const text = value?.trim() || undefined
+  if (text && text.length > max) {
+    throw new ConvexError(`${field} must be ${max} characters or less`)
+  }
+  return text
+}
 
 async function cleanTransaction(
   ctx: MutationCtx,
   userId: Id<"users">,
-  input: Infer<typeof transactionInput>
+  input: TransactionInput
 ) {
   if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) {
     throw new ConvexError("Amount must be more than zero")
@@ -30,15 +51,25 @@ async function cleanTransaction(
     throw new ConvexError("Date must use the yyyy-MM-dd format")
   }
 
-  const note = input.note?.trim() || undefined
-  if (note && note.length > MAX_NOTE_LENGTH) {
-    throw new ConvexError(`Note must be ${MAX_NOTE_LENGTH} characters or less`)
+  if (input.accountId) await getOwnAccount(ctx, userId, input.accountId)
+  if (input.type === "transfer" && input.toAccountId) {
+    if (input.toAccountId === input.accountId) {
+      throw new ConvexError("A transfer needs two different accounts")
+    }
+    await getOwnAccount(ctx, userId, input.toAccountId)
   }
-
-  if (input.type === "expense" && input.budgetId) {
+  if ((input.type === "expense" || input.type === "refund") && input.budgetId) {
     await getOwnBudget(ctx, userId, input.budgetId)
   }
-  return { ...input, note, userId }
+
+  const links = cleanLinks(input.links ?? [])
+  return {
+    ...input,
+    merchant: cleanText(input.merchant, MAX_MERCHANT_LENGTH, "Merchant"),
+    note: cleanText(input.note, MAX_NOTE_LENGTH, "Note"),
+    links: links.length > 0 ? links : undefined,
+    userId,
+  }
 }
 
 export async function getOwnTransaction(
@@ -51,6 +82,19 @@ export async function getOwnTransaction(
     throw new ConvexError("Transaction not found")
   }
   return transaction
+}
+
+export async function findByExternalId(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  externalId: string
+) {
+  return await ctx.db
+    .query("transactions")
+    .withIndex("by_user_and_external_id", (q) =>
+      q.eq("userId", userId).eq("externalId", externalId)
+    )
+    .first()
 }
 
 export async function listTransactions(
@@ -69,26 +113,33 @@ export async function listTransactions(
   return limit === undefined ? await query.collect() : await query.take(limit)
 }
 
+/* Returns null when a transaction with the same external ID exists, so an import can run again */
 export async function addTransaction(
   ctx: MutationCtx,
   userId: Id<"users">,
-  input: Infer<typeof transactionInput>
+  input: TransactionInput,
+  externalId?: string
 ) {
-  return await ctx.db.insert(
-    "transactions",
-    await cleanTransaction(ctx, userId, input)
-  )
+  const cleanId = cleanText(externalId, MAX_EXTERNAL_ID_LENGTH, "External ID")
+  if (cleanId && (await findByExternalId(ctx, userId, cleanId))) return null
+  return await ctx.db.insert("transactions", {
+    ...(await cleanTransaction(ctx, userId, input)),
+    externalId: cleanId,
+  })
 }
 
-/* Replace, not patch. A change to income must remove budgetId and paymentMethod. */
+/* Replace, not patch, so a change of type removes the fields of the old type. The external ID stays, because the form does not show it. */
 export async function replaceTransaction(
   ctx: MutationCtx,
   userId: Id<"users">,
   id: Id<"transactions">,
-  input: Infer<typeof transactionInput>
+  input: TransactionInput
 ) {
-  await getOwnTransaction(ctx, userId, id)
-  await ctx.db.replace(id, await cleanTransaction(ctx, userId, input))
+  const current = await getOwnTransaction(ctx, userId, id)
+  await ctx.db.replace(id, {
+    ...(await cleanTransaction(ctx, userId, input)),
+    externalId: current.externalId,
+  })
 }
 
 export async function deleteTransactions(
@@ -158,8 +209,8 @@ export const setBudget = mutation({
 
     for (const id of ids) {
       const transaction = await getOwnTransaction(ctx, userId, id)
-      if (transaction.type !== "expense") {
-        throw new ConvexError("Only an expense can have a budget")
+      if (transaction.type !== "expense" && transaction.type !== "refund") {
+        throw new ConvexError("Only an expense or a refund can have a budget")
       }
       await ctx.db.patch(id, { budgetId })
     }

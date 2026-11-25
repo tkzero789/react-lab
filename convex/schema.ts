@@ -7,21 +7,43 @@ export const coordinatesInput = v.object({
   longitude: v.number(),
 })
 
+export const linkInput = v.object({
+  url: v.string(),
+  label: v.optional(v.string()),
+  /* Without an emoji, the client shows an icon for the kind of site */
+  emoji: v.optional(v.string()),
+})
+
+export const accountKindInput = v.union(
+  v.literal("credit"),
+  v.literal("debit"),
+  v.literal("bank"),
+  v.literal("cash")
+)
+
 const transactionFields = {
   amountCents: v.number(),
   date: v.string(),
+  /* The shop or payer only, such as "Amazon.com". Order details go in the note, so a merchant groups well. */
+  merchant: v.optional(v.string()),
   note: v.optional(v.string()),
+  /* Optional because transactions from before this field have no value */
+  links: v.optional(v.array(linkInput)),
+  /* The account that pays, gets the money, or sends a transfer. Without it, the account is not known. */
+  accountId: v.optional(v.id("accounts")),
 }
 
 export const expenseInput = v.object({
   ...transactionFields,
   type: v.literal("expense"),
   budgetId: v.optional(v.id("budgets")),
-  paymentMethod: v.union(
-    v.literal("credit"),
-    v.literal("debit"),
-    v.literal("cash")
-  ),
+})
+
+/* Money back for an expense. It subtracts from the spend of its budget. */
+export const refundInput = v.object({
+  ...transactionFields,
+  type: v.literal("refund"),
+  budgetId: v.optional(v.id("budgets")),
 })
 
 export const incomeInput = v.object({
@@ -29,12 +51,20 @@ export const incomeInput = v.object({
   type: v.literal("income"),
 })
 
-export const linkInput = v.object({
-  url: v.string(),
-  label: v.optional(v.string()),
-  /* Without an emoji, the client shows an icon for the kind of site */
-  emoji: v.optional(v.string()),
+/* Money between two accounts of the user, such as a card payment. It is not spend or income. */
+export const transferInput = v.object({
+  ...transactionFields,
+  type: v.literal("transfer"),
+  /* Optional, so a delete of the account keeps the transfer */
+  toAccountId: v.optional(v.id("accounts")),
 })
+
+/* The stored fields that the edit form does not send */
+const storedTransactionFields = {
+  userId: v.id("users"),
+  /* An ID from the source, such as a Gmail message ID. An import skips an ID that it added before. */
+  externalId: v.optional(v.string()),
+}
 
 /* A file in Convex storage, or a link to a file that another site hosts */
 export const fileSourceInput = v.union(
@@ -227,6 +257,14 @@ export default defineSchema({
     name: v.string(),
     monthlyLimitCents: v.optional(v.number()),
   }).index("by_user", ["userId"]),
+  /* A card, bank account, or cash that money moves through */
+  accounts: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    kind: accountKindInput,
+    /* A string, because a number drops the leading zero of "0412" */
+    last4: v.optional(v.string()),
+  }).index("by_user", ["userId"]),
 
   trips: defineTable({
     userId: v.id("users"),
@@ -288,13 +326,24 @@ export default defineSchema({
     dayIds: v.optional(v.array(v.id("tripDays"))),
   }).index("by_trip", ["tripId"]),
 
-  /* The union lets only an expense have a budget and a payment method */
+  /* The union lets only an expense or a refund have a budget, and only a transfer have a second account */
   transactions: defineTable(
     v.union(
-      expenseInput.extend({ userId: v.id("users") }),
-      incomeInput.extend({ userId: v.id("users") })
+      expenseInput.extend({
+        ...storedTransactionFields,
+        /* Legacy field. The backfillTransactionAccounts migration moves it to accountId. */
+        paymentMethod: v.optional(
+          v.union(v.literal("credit"), v.literal("debit"), v.literal("cash"))
+        ),
+      }),
+      refundInput.extend(storedTransactionFields),
+      incomeInput.extend(storedTransactionFields),
+      transferInput.extend(storedTransactionFields)
     )
   )
     .index("by_user_and_date", ["userId", "date"])
-    .index("by_budget", ["budgetId"]),
+    .index("by_user_and_external_id", ["userId", "externalId"])
+    .index("by_budget", ["budgetId"])
+    .index("by_account", ["accountId"])
+    .index("by_to_account", ["toAccountId"]),
 })

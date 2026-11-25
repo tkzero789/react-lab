@@ -5,8 +5,9 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
+/* Base UI sets data-pressed on a toggle that is on. The pressable utility scales on data-pressed, so a toggle uses only the active scale. */
 const toggleVariants = cva(
-  "group/toggle inline-flex items-center justify-center gap-1 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none pressable hover:bg-input hover:text-foreground active:bg-input active:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-focus-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive-muted aria-pressed:bg-input data-[state=on]:bg-input [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/toggle inline-flex items-center justify-center gap-1 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none hover:bg-input hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-focus-ring active:scale-(--scale-pressed) active:bg-input active:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive-muted aria-pressed:bg-input data-[state=on]:bg-input [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

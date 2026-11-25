@@ -3,12 +3,21 @@
 import { ConvexError, v } from "convex/values"
 import { internalMutation, internalQuery } from "../_generated/server"
 import {
+  accountFields,
+  createAccount,
+  deleteAccount,
+  getOwnAccount,
+  listAccounts as listUserAccounts,
+  updateAccount,
+} from "../accounts"
+import {
   createBudget,
   deleteBudget,
   getOwnBudget,
   listBudgets as listUserBudgets,
   updateBudget,
 } from "../budgets"
+import { linkInput } from "../schema"
 import {
   addTransaction,
   deleteTransactions as deleteUserTransactions,
@@ -16,17 +25,12 @@ import {
   listTransactions as listUserTransactions,
   replaceTransaction,
   transactionInput,
+  type TransactionInput,
 } from "../transactions"
 
 /* A long date range can hold many rows, and the agent gets the result in its context */
 const MAX_LISTED_TRANSACTIONS = 500
 const MAX_ADDED_TRANSACTIONS = 100
-
-const paymentMethodInput = v.union(
-  v.literal("credit"),
-  v.literal("debit"),
-  v.literal("cash")
-)
 
 export const listBudgets = internalQuery({
   args: { userId: v.id("users") },
@@ -58,10 +62,16 @@ export const listTransactions = internalQuery({
         type: row.type,
         date: row.date,
         amountCents: row.amountCents,
+        merchant: row.merchant ?? null,
         note: row.note ?? null,
-        ...(row.type === "expense" && {
-          paymentMethod: row.paymentMethod,
+        links: row.links ?? [],
+        accountId: row.accountId ?? null,
+        externalId: row.externalId ?? null,
+        ...((row.type === "expense" || row.type === "refund") && {
           budgetId: row.budgetId ?? null,
+        }),
+        ...(row.type === "transfer" && {
+          toAccountId: row.toAccountId ?? null,
         }),
       })),
       truncated: rows.length > MAX_LISTED_TRANSACTIONS,
@@ -71,7 +81,15 @@ export const listTransactions = internalQuery({
 
 /* One mutation for the whole list, so a failed transaction adds none of them */
 export const addTransactions = internalMutation({
-  args: { userId: v.id("users"), transactions: v.array(transactionInput) },
+  args: {
+    userId: v.id("users"),
+    transactions: v.array(
+      v.object({
+        transaction: transactionInput,
+        externalId: v.optional(v.string()),
+      })
+    ),
+  },
   handler: async (ctx, { userId, transactions }) => {
     if (transactions.length > MAX_ADDED_TRANSACTIONS) {
       throw new ConvexError(
@@ -79,56 +97,85 @@ export const addTransactions = internalMutation({
       )
     }
     const ids = []
-    for (const transaction of transactions) {
-      ids.push(await addTransaction(ctx, userId, transaction))
+    const skippedExternalIds = []
+    for (const { transaction, externalId } of transactions) {
+      const id = await addTransaction(ctx, userId, transaction, externalId)
+      if (id) ids.push(id)
+      else if (externalId) skippedExternalIds.push(externalId)
     }
-    return ids
+    return { transactionIds: ids, skippedExternalIds }
   },
 })
+
+/* Null removes an optional field. A missing field keeps the saved value. */
+function merge<T>(change: T | null | undefined, current: T | undefined) {
+  return change === null ? undefined : (change ?? current)
+}
 
 /* The app replaces a transaction, so this merges the changes into the stored fields first */
 export const updateTransactionFields = internalMutation({
   args: {
     userId: v.id("users"),
     id: v.id("transactions"),
-    type: v.optional(v.union(v.literal("expense"), v.literal("income"))),
+    type: v.optional(
+      v.union(
+        v.literal("expense"),
+        v.literal("refund"),
+        v.literal("income"),
+        v.literal("transfer")
+      )
+    ),
     amountCents: v.optional(v.number()),
     date: v.optional(v.string()),
+    merchant: v.optional(v.string()),
     note: v.optional(v.string()),
-    paymentMethod: v.optional(paymentMethodInput),
+    links: v.optional(v.array(linkInput)),
+    accountId: v.optional(v.union(v.id("accounts"), v.null())),
     budgetId: v.optional(v.union(v.id("budgets"), v.null())),
+    toAccountId: v.optional(v.union(v.id("accounts"), v.null())),
   },
   handler: async (ctx, { userId, id, ...changes }) => {
     const current = await getOwnTransaction(ctx, userId, id)
+    const type = changes.type ?? current.type
     const base = {
       amountCents: changes.amountCents ?? current.amountCents,
       date: changes.date ?? current.date,
+      merchant: changes.merchant ?? current.merchant,
       note: changes.note ?? current.note,
+      links: changes.links ?? current.links,
+      accountId: merge(changes.accountId, current.accountId),
     }
-    const type = changes.type ?? current.type
-    if (type === "income") {
-      if (changes.paymentMethod || changes.budgetId) {
-        throw new ConvexError("Income has no payment method or budget")
-      }
-      await replaceTransaction(ctx, userId, id, { ...base, type })
-      return
+    const currentBudgetId =
+      current.type === "expense" || current.type === "refund"
+        ? current.budgetId
+        : undefined
+    const currentToAccountId =
+      current.type === "transfer" ? current.toAccountId : undefined
+
+    if ((type === "income" || type === "transfer") && changes.budgetId) {
+      throw new ConvexError("Only an expense or a refund can have a budget")
+    }
+    if (type !== "transfer" && changes.toAccountId) {
+      throw new ConvexError("Only a transfer can have a toAccountId")
     }
 
-    const currentExpense = current.type === "expense" ? current : undefined
-    const paymentMethod = changes.paymentMethod ?? currentExpense?.paymentMethod
-    if (!paymentMethod) {
-      throw new ConvexError("An expense needs a paymentMethod")
+    let input: TransactionInput
+    if (type === "expense" || type === "refund") {
+      input = {
+        ...base,
+        type,
+        budgetId: merge(changes.budgetId, currentBudgetId),
+      }
+    } else if (type === "transfer") {
+      input = {
+        ...base,
+        type,
+        toAccountId: merge(changes.toAccountId, currentToAccountId),
+      }
+    } else {
+      input = { ...base, type }
     }
-    const budgetId =
-      changes.budgetId === null
-        ? undefined
-        : (changes.budgetId ?? currentExpense?.budgetId)
-    await replaceTransaction(ctx, userId, id, {
-      ...base,
-      type,
-      paymentMethod,
-      budgetId,
-    })
+    await replaceTransaction(ctx, userId, id, input)
   },
 })
 
@@ -177,5 +224,54 @@ export const removeBudget = internalMutation({
   },
   handler: async (ctx, { userId, id, moveTo }) => {
     await deleteBudget(ctx, userId, id, moveTo)
+  },
+})
+
+export const listAccounts = internalQuery({
+  args: { userId: v.id("users") },
+  handler: async (ctx, { userId }) => {
+    const accounts = await listUserAccounts(ctx, userId)
+    return accounts.map((account) => ({
+      id: account._id,
+      name: account.name,
+      kind: account.kind,
+      last4: account.last4 ?? null,
+    }))
+  },
+})
+
+export const addAccount = internalMutation({
+  args: { userId: v.id("users"), ...accountFields },
+  handler: async (ctx, { userId, ...args }) => {
+    return await createAccount(ctx, userId, args)
+  },
+})
+
+export const updateAccountFields = internalMutation({
+  args: {
+    userId: v.id("users"),
+    id: v.id("accounts"),
+    name: v.optional(v.string()),
+    kind: v.optional(accountFields.kind),
+    last4: v.optional(v.union(v.string(), v.null())),
+  },
+  handler: async (ctx, { userId, id, name, kind, last4 }) => {
+    const current = await getOwnAccount(ctx, userId, id)
+    await updateAccount(ctx, userId, id, {
+      name: name ?? current.name,
+      kind: kind ?? current.kind,
+      last4: last4 === null ? undefined : (last4 ?? current.last4),
+    })
+  },
+})
+
+export const removeAccount = internalMutation({
+  args: {
+    userId: v.id("users"),
+    id: v.id("accounts"),
+    moveTo: v.optional(v.id("accounts")),
+  },
+  handler: async (ctx, { userId, id, moveTo }) => {
+    await deleteAccount(ctx, userId, id, moveTo)
   },
 })

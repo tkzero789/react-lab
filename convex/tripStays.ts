@@ -5,13 +5,13 @@ import type { Doc, Id } from "./_generated/dataModel"
 import { mutation, type MutationCtx, type QueryCtx } from "./_generated/server"
 import { coordinatesInput, linkInput } from "./schema"
 import {
-  cleanLinks,
   cleanName,
   cleanNote,
   getOwnTrip,
   listStays,
   requireUserId,
 } from "./trips"
+import { cleanLinks } from "./urls"
 import { MAX_STAYS } from "../types/trip"
 
 export async function getOwnStay(

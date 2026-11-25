@@ -2,7 +2,7 @@
 
 import { PlaneLandingIcon, PlaneTakeoffIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { LinkList } from "./links-field"
+import { LinkList } from "../../components/links-field"
 import { formatDay } from "../lib/dates"
 import { TRANSPORT_INFO } from "../lib/transport"
 import type { TripLeg } from "../types"

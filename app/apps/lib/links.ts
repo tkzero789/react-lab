@@ -3,15 +3,19 @@
 import {
   BedDoubleIcon,
   GlobeIcon,
+  MailIcon,
   MapIcon,
   TicketIcon,
   VideoIcon,
   type LucideIcon,
 } from "lucide-react"
 import { hostOf } from "@/lib/url"
-import type { Link } from "../types"
+import type { Infer } from "convex/values"
+import type { linkInput } from "@/convex/schema"
 
-type LinkKind = "video" | "stay" | "ticket" | "map" | "web"
+export type Link = Infer<typeof linkInput>
+
+type LinkKind = "video" | "stay" | "ticket" | "map" | "mail" | "web"
 
 /* A static map, so a component reads the icon without creating a component in render */
 export const LINK_ICONS: Record<LinkKind, LucideIcon> = {
@@ -19,6 +23,7 @@ export const LINK_ICONS: Record<LinkKind, LucideIcon> = {
   stay: BedDoubleIcon,
   ticket: TicketIcon,
   map: MapIcon,
+  mail: MailIcon,
   web: GlobeIcon,
 }
 
@@ -45,6 +50,7 @@ const KINDS: { kind: LinkKind; hosts: string[] }[] = [
     ],
   },
   { kind: "map", hosts: ["maps.app.goo.gl", "goo.gl", "maps.google.com"] },
+  { kind: "mail", hosts: ["mail.google.com", "outlook.live.com"] },
 ]
 
 function matches(host: string, domain: string) {

@@ -1,7 +1,7 @@
 /* Markdown export of a whole trip, for a paste into an LLM or a note */
 
 import { formatLongDay, formatRange, formatDay } from "./dates"
-import { linkLabel } from "./links"
+import { linkLabel } from "../../lib/links"
 import { formatVnd, sumCosts } from "./money"
 import { coversDay, formatStayDays } from "./stays"
 import { TRANSPORT_INFO } from "./transport"

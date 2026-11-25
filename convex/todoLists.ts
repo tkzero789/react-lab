@@ -3,7 +3,7 @@
 import { ConvexError, v } from "convex/values"
 import type { Doc, Id } from "./_generated/dataModel"
 import { mutation, query, type QueryCtx } from "./_generated/server"
-import { isSingleEmoji } from "./emoji"
+import { toEmoji } from "./emoji"
 import { getCurrentUserId } from "./users"
 import { LIST_EMOJI, MAX_LIST_NAME_LENGTH, MAX_LISTS } from "../types/todo"
 
@@ -33,10 +33,11 @@ function cleanName(value: string, otherLists: Doc<"todoLists">[]) {
 }
 
 function cleanEmoji(value: string) {
-  if (!isSingleEmoji(value)) {
+  const emoji = toEmoji(value)
+  if (emoji === null) {
     throw new ConvexError("List emoji must be one emoji")
   }
-  return value
+  return emoji
 }
 
 async function listLists(ctx: QueryCtx, userId: Id<"users">) {

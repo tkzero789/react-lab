@@ -10,7 +10,8 @@ export function normalizeUrl(text: string) {
   try {
     const url = new URL(withScheme)
     if (url.protocol !== "http:" && url.protocol !== "https:") return null
-    if (!url.hostname.includes(".")) return null
+    /* Chrome does not reject a host with spaces, such as a pasted address. The Convex runtime does. */
+    if (!/^[a-z\d-]+(\.[a-z\d-]+)+$/.test(url.hostname)) return null
     return url.href
   } catch {
     return null

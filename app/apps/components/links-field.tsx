@@ -50,10 +50,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
-import { MAX_LINKS, MAX_NAME_LENGTH } from "@/types/trip"
+import { MAX_LINK_LABEL_LENGTH, MAX_LINKS } from "@/types/links"
 import { normalizeUrl } from "@/lib/url"
-import { LINK_ICONS, linkKind, linkLabel } from "../lib/links"
-import type { Link } from "../types"
+import { LINK_ICONS, linkKind, linkLabel, type Link } from "../lib/links"
 
 type Props = {
   id: string
@@ -291,7 +290,7 @@ function LinkForm({
           aria-label="Link label"
           placeholder="Label (optional)"
           value={label}
-          maxLength={MAX_NAME_LENGTH}
+          maxLength={MAX_LINK_LABEL_LENGTH}
           onChange={(e) => setLabel(e.target.value)}
           className="h-8"
         />

@@ -6,13 +6,13 @@ import { mutation, type MutationCtx, type QueryCtx } from "./_generated/server"
 import { linkInput } from "./schema"
 import {
   cleanAmount,
-  cleanLinks,
   cleanNote,
   deleteStop,
   getOwnTrip,
   listStays,
   requireUserId,
 } from "./trips"
+import { cleanLinks } from "./urls"
 import { DATE_PATTERN, MAX_DAYS_PER_TRIP } from "../types/trip"
 
 export async function getOwnDay(

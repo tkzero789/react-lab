@@ -6,7 +6,7 @@ export const MAX_DAYS_PER_TRIP = 60
 
 export const MAX_STOPS_PER_DAY = 30
 
-export const MAX_LINKS = 10
+export { MAX_LINKS } from "./links"
 
 export const MAX_NAME_LENGTH = 80
 

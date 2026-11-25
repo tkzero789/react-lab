@@ -9,16 +9,14 @@ import {
   type QueryCtx,
 } from "./_generated/server"
 import { linkInput, transportInput } from "./schema"
-import { isSingleEmoji } from "./emoji"
 import { deleteFiles, resolveFileSources, uploadIds } from "./files"
-import { cleanUrl } from "./urls"
+import { cleanLinks } from "./urls"
 import { getCurrentUserId } from "./users"
 import {
   DATE_PATTERN,
   MAX_COST,
   MAX_FOOD_LINKS,
   MAX_LEG_LINKS,
-  MAX_LINKS,
   MAX_NAME_LENGTH,
   MAX_NOTE_LENGTH,
   MAX_SUMMARY_LENGTH,
@@ -118,23 +116,6 @@ export function cleanAmount(value: number | null) {
     throw new ConvexError("An amount must be a whole number of dong")
   }
   return value
-}
-
-export function cleanLinks(links: Link[], max = MAX_LINKS) {
-  if (links.length > max) {
-    throw new ConvexError(`You can add up to ${max} links`)
-  }
-  return links.map((link) => {
-    const label = link.label?.trim().slice(0, MAX_NAME_LENGTH)
-    if (link.emoji && !isSingleEmoji(link.emoji)) {
-      throw new ConvexError("A link emoji must be one emoji")
-    }
-    return {
-      url: cleanUrl(link.url),
-      label: label || undefined,
-      emoji: link.emoji || undefined,
-    }
-  })
 }
 
 export async function deleteStop(ctx: MutationCtx, stop: Doc<"tripStops">) {

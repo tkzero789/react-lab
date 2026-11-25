@@ -13,13 +13,12 @@ import {
 import { getOwnDay } from "./tripDays"
 import {
   cleanAmount,
-  cleanLinks,
   cleanName,
   cleanNote,
   deleteStop,
   requireUserId,
 } from "./trips"
-import { cleanUrl } from "./urls"
+import { cleanLinks, cleanUrl } from "./urls"
 import { MAX_ATTACHMENTS } from "../types/files"
 import { MAX_STOPS_PER_DAY } from "../types/trip"
 

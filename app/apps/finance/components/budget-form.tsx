@@ -1,9 +1,10 @@
 "use client"
 
-/* Form for a budget name and an optional monthly limit */
+/* Form for a budget name, icon, color, and optional monthly limit */
 
 import React from "react"
 import { Button } from "@/components/ui/button"
+import { ColorPicker } from "@/components/ui/color-picker"
 import { Input } from "@/components/ui/input"
 import {
   InputGroup,
@@ -11,13 +12,18 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
-import type { Budget } from "../lib/transactions"
-import { MAX_NAME_LENGTH } from "@/types/finance"
+import { MAX_NAME_LENGTH, type BudgetIcon } from "@/types/finance"
+import type { Tint } from "@/types/tint"
+import { getBudgetIcon, getBudgetTint } from "../lib/budget-icons"
 import { centsToText, parseCents } from "../lib/money"
+import type { Budget } from "../lib/transactions"
+import BudgetIconPicker from "./budget-icon-picker"
 
 export type BudgetFormValues = {
   name: string
   monthlyLimitCents?: number
+  icon: BudgetIcon
+  color: Tint
 }
 
 type Props = {
@@ -35,6 +41,8 @@ export default function BudgetForm({
 }: Props) {
   const id = React.useId()
   const [name, setName] = React.useState(budget?.name ?? "")
+  const [icon, setIcon] = React.useState(getBudgetIcon(budget?.icon))
+  const [color, setColor] = React.useState(getBudgetTint(budget?.color))
   const [limit, setLimit] = React.useState(
     budget?.monthlyLimitCents ? centsToText(budget.monthlyLimitCents) : ""
   )
@@ -48,7 +56,7 @@ export default function BudgetForm({
     e.preventDefault()
     setIsSubmitted(true)
     if (!name.trim() || limitCents === null) return
-    onSubmit({ name: name.trim(), monthlyLimitCents: limitCents })
+    onSubmit({ name: name.trim(), monthlyLimitCents: limitCents, icon, color })
   }
 
   return (
@@ -58,17 +66,35 @@ export default function BudgetForm({
           <label htmlFor={`${id}-name`} className="text-sm font-medium">
             Name
           </label>
-          <Input
-            id={`${id}-name`}
-            placeholder="e.g. Groceries"
-            maxLength={MAX_NAME_LENGTH}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            aria-invalid={isNameInvalid}
-          />
+          <div className="flex gap-2">
+            <BudgetIconPicker
+              icon={icon}
+              color={color}
+              onIconChange={setIcon}
+            />
+            <Input
+              id={`${id}-name`}
+              placeholder="e.g. Groceries"
+              maxLength={MAX_NAME_LENGTH}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              aria-invalid={isNameInvalid}
+            />
+          </div>
           {isNameInvalid && (
             <p className="text-xs text-destructive">Give the budget a name.</p>
           )}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <span id={`${id}-color`} className="text-sm font-medium">
+            Color
+          </span>
+          <ColorPicker
+            value={color}
+            onValueChange={setColor}
+            aria-labelledby={`${id}-color`}
+          />
         </div>
 
         <div className="flex flex-col gap-2">

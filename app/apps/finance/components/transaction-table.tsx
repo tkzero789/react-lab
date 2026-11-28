@@ -74,6 +74,7 @@ import {
   type BudgetKey,
   type Transaction,
 } from "../lib/transactions"
+import BudgetIcon from "./budget-icon"
 import TransactionDetails from "./transaction-details"
 
 const COLUMN_COUNT = 5
@@ -166,6 +167,7 @@ export default function TransactionTable({
     setIsDetailOpen(true)
   }
 
+  const budgetsById = new Map(budgets.map((b) => [b._id, b]))
   const budgetNames = new Map(budgets.map((b) => [b._id, b.name]))
   const accountNames = new Map(accounts.map((a) => [a._id, formatAccount(a)]))
   const budgetItems: Item<BudgetKey>[] = [
@@ -439,7 +441,13 @@ export default function TransactionTable({
                       <TableCell className="max-w-72">
                         <Description transaction={t} />
                       </TableCell>
-                      <TableCell>{getBudgetLabel(t, budgetNames)}</TableCell>
+                      <TableCell>
+                        <BudgetCell
+                          transaction={t}
+                          budgetsById={budgetsById}
+                          budgetNames={budgetNames}
+                        />
+                      </TableCell>
                       <TableCell className="max-w-56 truncate">
                         {getAccountLabel(t, accountNames) ?? (
                           <span className="text-muted-foreground">
@@ -482,6 +490,28 @@ export default function TransactionTable({
         accounts={accounts}
       />
     </section>
+  )
+}
+
+function BudgetCell({
+  transaction,
+  budgetsById,
+  budgetNames,
+}: {
+  transaction: Transaction
+  budgetsById: Map<Id<"budgets">, Budget>
+  budgetNames: Map<Id<"budgets">, string>
+}) {
+  const budget =
+    isSpending(transaction) && transaction.budgetId
+      ? budgetsById.get(transaction.budgetId)
+      : undefined
+
+  return (
+    <span className="flex items-center gap-2">
+      {budget && <BudgetIcon budget={budget} size="sm" />}
+      {getBudgetLabel(transaction, budgetNames)}
+    </span>
   )
 }
 

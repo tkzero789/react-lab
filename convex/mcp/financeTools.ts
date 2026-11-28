@@ -6,6 +6,7 @@ import { internal } from "../_generated/api"
 import type { Id } from "../_generated/dataModel"
 import type { ActionCtx } from "../_generated/server"
 import {
+  BUDGET_ICONS,
   LAST4_PATTERN,
   MAX_EXTERNAL_ID_LENGTH,
   MAX_MERCHANT_LENGTH,
@@ -13,6 +14,7 @@ import {
   MAX_NOTE_LENGTH,
 } from "../../types/finance"
 import { MAX_LINK_LABEL_LENGTH, MAX_LINKS } from "../../types/links"
+import { TINTS } from "../../types/tint"
 import type { McpAccess } from "../../types/mcp"
 import {
   additive,
@@ -96,6 +98,12 @@ const accountName = z
 const monthlyLimit = cents.describe(
   "Monthly spend limit in US cents. $500 is 50000."
 )
+const budgetIcon = z
+  .enum(BUDGET_ICONS)
+  .describe("Lucide icon name that fits the budget, such as shopping-cart")
+const budgetColor = z
+  .enum(TINTS)
+  .describe("Color of the budget icon. Give each budget a different color.")
 
 const transactionBase = {
   amountCents: cents,
@@ -177,7 +185,8 @@ export function registerFinanceTools(
   server.registerTool(
     "list_budgets",
     {
-      description: "List the user's budgets with their monthly limits",
+      description:
+        "List the user's budgets with their monthly limits, icons, and colors",
       annotations: readOnly,
     },
     async () =>
@@ -307,6 +316,8 @@ export function registerFinanceTools(
       inputSchema: {
         name: budgetName,
         monthlyLimitCents: monthlyLimit.optional(),
+        icon: budgetIcon.optional(),
+        color: budgetColor.optional(),
       },
       annotations: additive,
     },
@@ -330,6 +341,8 @@ export function registerFinanceTools(
           .nullable()
           .optional()
           .describe("Monthly spend limit in US cents. Null removes the limit."),
+        icon: budgetIcon.optional(),
+        color: budgetColor.optional(),
       },
       annotations: edit,
     },

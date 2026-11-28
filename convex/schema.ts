@@ -256,6 +256,9 @@ export default defineSchema({
     userId: v.id("users"),
     name: v.string(),
     monthlyLimitCents: v.optional(v.number()),
+    /* Strings, not literal unions, so that a removed option does not make old documents invalid. The writes check the lists in types. */
+    icon: v.optional(v.string()),
+    color: v.optional(v.string()),
   }).index("by_user", ["userId"]),
   /* A card, bank account, or cash that money moves through */
   accounts: defineTable({

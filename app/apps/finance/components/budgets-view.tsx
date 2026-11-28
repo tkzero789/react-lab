@@ -42,6 +42,7 @@ import {
 } from "../lib/transactions"
 import AddBudget from "./add-budget"
 import BudgetActions from "./budget-actions"
+import BudgetIcon from "./budget-icon"
 import BudgetProgress from "./budget-progress"
 
 const SORT_ITEMS = (Object.keys(BUDGET_SORT_LABELS) as BudgetSort[]).map(
@@ -246,6 +247,7 @@ function BudgetCard({
       )}
     >
       <div className="flex min-h-8 items-center gap-2">
+        <BudgetIcon budget={budget} />
         <h3 className="truncate font-medium">{budget.name}</h3>
         {isOver && (
           <Badge variant="destructive" className="gap-1">

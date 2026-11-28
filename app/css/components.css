@@ -357,3 +357,100 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
 }
+
+/* Tint */
+/* An element with data-tint sets the tint of itself and its children. The rules below choose the shades, so each tint only maps its palette. */
+:root,
+[data-tint="gray"] {
+  --tint-100: var(--granite-100);
+  --tint-200: var(--granite-200);
+  --tint-400: var(--granite-400);
+  --tint-500: var(--granite-500);
+  --tint-600: var(--granite-600);
+}
+
+[data-tint="red"] {
+  --tint-100: var(--ruby-100);
+  --tint-200: var(--ruby-200);
+  --tint-400: var(--ruby-400);
+  --tint-500: var(--ruby-500);
+  --tint-600: var(--ruby-600);
+}
+
+[data-tint="orange"] {
+  --tint-100: var(--carnelian-100);
+  --tint-200: var(--carnelian-200);
+  --tint-400: var(--carnelian-400);
+  --tint-500: var(--carnelian-500);
+  --tint-600: var(--carnelian-600);
+}
+
+[data-tint="amber"] {
+  --tint-100: var(--topaz-100);
+  --tint-200: var(--topaz-200);
+  --tint-400: var(--topaz-400);
+  --tint-500: var(--topaz-500);
+  --tint-600: var(--topaz-600);
+}
+
+[data-tint="green"] {
+  --tint-100: var(--jade-100);
+  --tint-200: var(--jade-200);
+  --tint-400: var(--jade-400);
+  --tint-500: var(--jade-500);
+  --tint-600: var(--jade-600);
+}
+
+[data-tint="teal"] {
+  --tint-100: var(--turquoise-100);
+  --tint-200: var(--turquoise-200);
+  --tint-400: var(--turquoise-400);
+  --tint-500: var(--turquoise-500);
+  --tint-600: var(--turquoise-600);
+}
+
+[data-tint="blue"] {
+  --tint-100: var(--sapphire-100);
+  --tint-200: var(--sapphire-200);
+  --tint-400: var(--sapphire-400);
+  --tint-500: var(--sapphire-500);
+  --tint-600: var(--sapphire-600);
+}
+
+[data-tint="violet"] {
+  --tint-100: var(--amethyst-100);
+  --tint-200: var(--amethyst-200);
+  --tint-400: var(--amethyst-400);
+  --tint-500: var(--amethyst-500);
+  --tint-600: var(--amethyst-600);
+}
+
+[data-tint="pink"] {
+  --tint-100: var(--quartz-100);
+  --tint-200: var(--quartz-200);
+  --tint-400: var(--quartz-400);
+  --tint-500: var(--quartz-500);
+  --tint-600: var(--quartz-600);
+}
+
+/* Declare the shades on each data-tint element too, because var() resolves where the property is declared */
+:root,
+.light,
+[data-tint] {
+  --tint: var(--tint-600);
+  --tint-muted: var(--tint-100);
+  --tint-muted-hover: var(--tint-200);
+}
+
+.dark,
+.dark [data-tint] {
+  --tint: var(--tint-400);
+  --tint-muted: color-mix(in oklab, var(--tint-500) 20%, transparent);
+  --tint-muted-hover: color-mix(in oklab, var(--tint-500) 30%, transparent);
+}
+
+@theme inline {
+  --color-tint: var(--tint);
+  --color-tint-muted: var(--tint-muted);
+  --color-tint-muted-hover: var(--tint-muted-hover);
+}

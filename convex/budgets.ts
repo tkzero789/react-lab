@@ -1,4 +1,4 @@
-/* Budgets for the finance app, with a monthly limit and a per-user cap */
+/* Budgets for the finance app, with a monthly limit, an icon, a color, and a per-user cap */
 
 import { ConvexError, v } from "convex/values"
 import type { Doc, Id } from "./_generated/dataModel"
@@ -9,7 +9,15 @@ import {
   type QueryCtx,
 } from "./_generated/server"
 import { getCurrentUserId } from "./users"
-import { MAX_BUDGETS, MAX_NAME_LENGTH } from "../types/finance"
+import { isBudgetIcon, MAX_BUDGETS, MAX_NAME_LENGTH } from "../types/finance"
+import { isTint } from "../types/tint"
+
+type BudgetInput = {
+  name: string
+  monthlyLimitCents?: number
+  icon?: string
+  color?: string
+}
 
 export async function getOwnBudget(
   ctx: QueryCtx,
@@ -23,10 +31,7 @@ export async function getOwnBudget(
   return budget
 }
 
-function cleanBudget(
-  args: { name: string; monthlyLimitCents?: number },
-  otherBudgets: Doc<"budgets">[]
-) {
+function cleanBudget(args: BudgetInput, otherBudgets: Doc<"budgets">[]) {
   const name = args.name.trim()
   if (!name || name.length > MAX_NAME_LENGTH) {
     throw new ConvexError(
@@ -41,7 +46,19 @@ function cleanBudget(
   if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0)) {
     throw new ConvexError("Monthly limit must be more than zero")
   }
-  return { name, monthlyLimitCents: limit }
+  if (args.icon !== undefined && !isBudgetIcon(args.icon)) {
+    throw new ConvexError(`Unknown budget icon ${args.icon}`)
+  }
+  if (args.color !== undefined && !isTint(args.color)) {
+    throw new ConvexError(`Unknown budget color ${args.color}`)
+  }
+  return {
+    name,
+    monthlyLimitCents: limit,
+    /* Patch removes a field that is undefined. Leave out a missing icon or color, so that a client without them keeps the values. */
+    ...(args.icon !== undefined && { icon: args.icon }),
+    ...(args.color !== undefined && { color: args.color }),
+  }
 }
 
 export async function listBudgets(ctx: QueryCtx, userId: Id<"users">) {
@@ -54,7 +71,7 @@ export async function listBudgets(ctx: QueryCtx, userId: Id<"users">) {
 export async function createBudget(
   ctx: MutationCtx,
   userId: Id<"users">,
-  args: { name: string; monthlyLimitCents?: number }
+  args: BudgetInput
 ) {
   /* A mutation is a serializable transaction. Two parallel creates cannot both pass this check. */
   const budgets = await listBudgets(ctx, userId)
@@ -71,7 +88,7 @@ export async function updateBudget(
   ctx: MutationCtx,
   userId: Id<"users">,
   id: Id<"budgets">,
-  args: { name: string; monthlyLimitCents?: number }
+  args: BudgetInput
 ) {
   await getOwnBudget(ctx, userId, id)
   const otherBudgets = (await listBudgets(ctx, userId)).filter(
@@ -133,6 +150,8 @@ export const create = mutation({
   args: {
     name: v.string(),
     monthlyLimitCents: v.optional(v.number()),
+    icon: v.optional(v.string()),
+    color: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await getCurrentUserId(ctx)
@@ -148,6 +167,9 @@ export const update = mutation({
     name: v.string(),
     /* Omit to remove the limit */
     monthlyLimitCents: v.optional(v.number()),
+    /* Omit to keep the current value */
+    icon: v.optional(v.string()),
+    color: v.optional(v.string()),
   },
   handler: async (ctx, { id, ...args }) => {
     const userId = await getCurrentUserId(ctx)

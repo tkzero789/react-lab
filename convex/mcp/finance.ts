@@ -40,6 +40,8 @@ export const listBudgets = internalQuery({
       id: budget._id,
       name: budget.name,
       monthlyLimitCents: budget.monthlyLimitCents ?? null,
+      icon: budget.icon ?? null,
+      color: budget.color ?? null,
     }))
   },
 })
@@ -191,6 +193,8 @@ export const addBudget = internalMutation({
     userId: v.id("users"),
     name: v.string(),
     monthlyLimitCents: v.optional(v.number()),
+    icon: v.optional(v.string()),
+    color: v.optional(v.string()),
   },
   handler: async (ctx, { userId, ...args }) => {
     return await createBudget(ctx, userId, args)
@@ -203,11 +207,18 @@ export const updateBudgetFields = internalMutation({
     id: v.id("budgets"),
     name: v.optional(v.string()),
     monthlyLimitCents: v.optional(v.union(v.number(), v.null())),
+    icon: v.optional(v.string()),
+    color: v.optional(v.string()),
   },
-  handler: async (ctx, { userId, id, name, monthlyLimitCents }) => {
+  handler: async (
+    ctx,
+    { userId, id, name, monthlyLimitCents, icon, color }
+  ) => {
     const current = await getOwnBudget(ctx, userId, id)
     await updateBudget(ctx, userId, id, {
       name: name ?? current.name,
+      icon,
+      color,
       monthlyLimitCents:
         monthlyLimitCents === null
           ? undefined

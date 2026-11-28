@@ -137,6 +137,42 @@
   --quartz-800: oklch(0.459 0.187 3.815);
   --quartz-900: oklch(0.408 0.153 2.432);
   --quartz-950: oklch(0.284 0.109 3.907);
+
+  --carnelian-50: oklch(0.98 0.016 73.684);
+  --carnelian-100: oklch(0.954 0.038 75.164);
+  --carnelian-200: oklch(0.901 0.076 70.697);
+  --carnelian-300: oklch(0.837 0.128 66.29);
+  --carnelian-400: oklch(0.75 0.183 55.934);
+  --carnelian-500: oklch(0.705 0.213 47.604);
+  --carnelian-600: oklch(0.646 0.222 41.116);
+  --carnelian-700: oklch(0.553 0.195 38.402);
+  --carnelian-800: oklch(0.47 0.157 37.304);
+  --carnelian-900: oklch(0.408 0.123 38.172);
+  --carnelian-950: oklch(0.266 0.079 36.259);
+
+  --turquoise-50: oklch(0.984 0.014 180.72);
+  --turquoise-100: oklch(0.953 0.051 180.801);
+  --turquoise-200: oklch(0.91 0.096 180.426);
+  --turquoise-300: oklch(0.855 0.138 181.071);
+  --turquoise-400: oklch(0.777 0.152 181.912);
+  --turquoise-500: oklch(0.704 0.14 182.503);
+  --turquoise-600: oklch(0.6 0.118 184.704);
+  --turquoise-700: oklch(0.511 0.096 186.391);
+  --turquoise-800: oklch(0.437 0.078 188.216);
+  --turquoise-900: oklch(0.386 0.063 188.416);
+  --turquoise-950: oklch(0.277 0.046 192.524);
+
+  --amethyst-50: oklch(0.969 0.016 293.756);
+  --amethyst-100: oklch(0.943 0.029 294.588);
+  --amethyst-200: oklch(0.894 0.057 293.283);
+  --amethyst-300: oklch(0.811 0.111 293.571);
+  --amethyst-400: oklch(0.702 0.183 293.541);
+  --amethyst-500: oklch(0.606 0.25 292.717);
+  --amethyst-600: oklch(0.541 0.281 293.009);
+  --amethyst-700: oklch(0.491 0.27 292.581);
+  --amethyst-800: oklch(0.432 0.232 292.759);
+  --amethyst-900: oklch(0.38 0.189 293.745);
+  --amethyst-950: oklch(0.283 0.141 291.089);
 }
 
 :root,

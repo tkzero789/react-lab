@@ -24,6 +24,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { api } from "@/convex/_generated/api"
+import { cn } from "@/lib/utils"
 import { MAX_MERCHANT_LENGTH, MAX_NOTE_LENGTH } from "@/types/finance"
 import DatePicker, { type DatePreset } from "../../components/date-picker"
 import LinksField from "../../components/links-field"
@@ -43,6 +44,7 @@ import {
   type Transaction,
   type TransactionType,
 } from "../lib/transactions"
+import BudgetIcon from "./budget-icon"
 
 export type TransactionInput = FunctionArgs<
   typeof api.transactions.add
@@ -137,9 +139,9 @@ export default function TransactionForm({
     accountKey !== NO_ACCOUNT &&
     accountKey === toAccountKey
 
-  const budgetItems: { value: BudgetKey; label: string }[] = [
+  const budgetItems: { value: BudgetKey; label: string; budget?: Budget }[] = [
     { value: UNASSIGNED, label: "Unassigned" },
-    ...budgets.map((b) => ({ value: b._id, label: b.name })),
+    ...budgets.map((b) => ({ value: b._id, label: b.name, budget: b })),
   ]
   const accountItems: { value: AccountKey; label: string }[] = [
     { value: NO_ACCOUNT, label: "Not shown" },
@@ -243,7 +245,14 @@ export default function TransactionForm({
                 className="w-full flex-wrap"
               >
                 {budgetItems.map((item) => (
-                  <ToggleGroupItem key={item.value} value={item.value}>
+                  <ToggleGroupItem
+                    key={item.value}
+                    value={item.value}
+                    className={cn(item.budget && "pl-1")}
+                  >
+                    {item.budget && (
+                      <BudgetIcon budget={item.budget} size="sm" />
+                    )}
                     {item.label}
                   </ToggleGroupItem>
                 ))}

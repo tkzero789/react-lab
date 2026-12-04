@@ -10,6 +10,9 @@
 
 import type * as accounts from "../accounts.js";
 import type * as auth from "../auth.js";
+import type * as boxItems from "../boxItems.js";
+import type * as boxTags from "../boxTags.js";
+import type * as boxes from "../boxes.js";
 import type * as budgets from "../budgets.js";
 import type * as crons from "../crons.js";
 import type * as dishes from "../dishes.js";
@@ -51,6 +54,9 @@ import type {
 declare const fullApi: ApiFromModules<{
   accounts: typeof accounts;
   auth: typeof auth;
+  boxItems: typeof boxItems;
+  boxTags: typeof boxTags;
+  boxes: typeof boxes;
   budgets: typeof budgets;
   crons: typeof crons;
   dishes: typeof dishes;

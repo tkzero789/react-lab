@@ -19,9 +19,9 @@ import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { MAX_NAME_LENGTH, MAX_STAYS } from "@/types/trip"
 import DaysField from "./days-field"
-import DeleteDialog from "./delete-dialog"
+import DeleteDialog from "../../components/delete-dialog"
 import LinksField from "../../components/links-field"
-import NameInput from "./name-input"
+import NameInput from "../../components/name-input"
 import { formatStayDays } from "../lib/stays"
 import type { Day, Stay, TripDetail } from "../types"
 
@@ -94,6 +94,7 @@ export default function StayList({ trip }: { trip: TripDetail }) {
         <NameInput
           label="New stay"
           placeholder="Hotel, homestay, or hostel"
+          maxLength={MAX_NAME_LENGTH}
           onSubmit={(name) => create({ tripId: trip._id, name })}
           onClose={() => {
             setIsAdding(false)

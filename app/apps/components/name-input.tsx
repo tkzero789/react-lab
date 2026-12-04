@@ -1,15 +1,15 @@
 "use client"
 
-/* Inline name field for a new trip or a new stop. Enter saves. Escape or an empty blur cancels. */
+/* Inline name field for a new item, such as a trip or a box. Enter saves. Escape or an empty blur cancels. */
 
 import React from "react"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { MAX_NAME_LENGTH } from "@/types/trip"
 
 type Props = {
   label: string
   placeholder: string
+  maxLength: number
   onSubmit: (name: string) => void
   onClose: () => void
   /* Clear the field after Enter instead of closing it, so the user can add the next item */
@@ -20,6 +20,7 @@ type Props = {
 export default function NameInput({
   label,
   placeholder,
+  maxLength,
   onSubmit,
   onClose,
   keepOpen = false,
@@ -46,7 +47,7 @@ export default function NameInput({
       aria-label={label}
       autoFocus
       value={value}
-      maxLength={MAX_NAME_LENGTH}
+      maxLength={maxLength}
       placeholder={placeholder}
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => finish(true)}

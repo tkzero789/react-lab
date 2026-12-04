@@ -38,6 +38,10 @@ const apps = [
     title: "Trip",
     href: "/apps/trip",
   },
+  {
+    title: "Box",
+    href: "/apps/box",
+  },
 ]
 
 export default async function AppsPage() {

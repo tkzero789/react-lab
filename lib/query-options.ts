@@ -14,3 +14,9 @@ export const tripQueries = {
   get: (id: Id<"trips"> | null) =>
     convexQuery(api.trips.get, id ? { id } : "skip"),
 }
+
+export const boxQueries = {
+  list: () => convexQuery(api.boxes.list, {}),
+  get: (id: Id<"boxes"> | null) =>
+    convexQuery(api.boxes.get, id ? { id } : "skip"),
+}

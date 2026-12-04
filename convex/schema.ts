@@ -333,6 +333,26 @@ export default defineSchema({
     dayIds: v.optional(v.array(v.id("tripDays"))),
   }).index("by_trip", ["tripId"]),
 
+  /* A storage box or a suitcase, with the items in it */
+  boxes: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    picture: v.optional(fileSourceInput),
+  }).index("by_user", ["userId"]),
+  /* Each box has its own tags, so a tag ID is valid only on an item of the same box */
+  boxTags: defineTable({
+    userId: v.id("users"),
+    boxId: v.id("boxes"),
+    name: v.string(),
+  }).index("by_box", ["boxId"]),
+  boxItems: defineTable({
+    userId: v.id("users"),
+    boxId: v.id("boxes"),
+    name: v.string(),
+    picture: v.optional(fileSourceInput),
+    tagIds: v.array(v.id("boxTags")),
+  }).index("by_box", ["boxId"]),
+
   /* The union lets only an expense or a refund have a budget, and only a transfer have a second account */
   transactions: defineTable(
     v.union(

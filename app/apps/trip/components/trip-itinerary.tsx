@@ -58,8 +58,12 @@ import {
 import { useCommitOnBlur } from "@/hooks/use-commit-on-blur"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import { MAX_DAYS_PER_TRIP, MAX_STOPS_PER_DAY } from "@/types/trip"
-import NameInput from "./name-input"
+import {
+  MAX_DAYS_PER_TRIP,
+  MAX_NAME_LENGTH,
+  MAX_STOPS_PER_DAY,
+} from "@/types/trip"
+import NameInput from "../../components/name-input"
 import ShareTrip from "./share-trip"
 import { formatDay, formatRange, toIsoDate } from "../lib/dates"
 import { formatCompactVnd, formatVnd, sumCosts } from "../lib/money"
@@ -689,6 +693,7 @@ function DaySection({
           <NameInput
             label={`New stop for day ${number}`}
             placeholder="Place, meal, or hotel"
+            maxLength={MAX_NAME_LENGTH}
             keepOpen
             onSubmit={onAddStop}
             onClose={() => {

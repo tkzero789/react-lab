@@ -1,6 +1,6 @@
 "use client"
 
-/* Destructive confirmation for a trip, a day, or a stop */
+/* Destructive confirmation for an item of an app, such as a trip or a box */
 
 import {
   AlertDialog,

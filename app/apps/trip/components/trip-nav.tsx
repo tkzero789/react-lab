@@ -10,8 +10,8 @@ import { MapIcon, PlusIcon } from "lucide-react"
 import React from "react"
 import { Button } from "@/components/ui/button"
 import { toast } from "@/lib/toast"
-import { MAX_TRIPS } from "@/types/trip"
-import NameInput from "./name-input"
+import { MAX_NAME_LENGTH, MAX_TRIPS } from "@/types/trip"
+import NameInput from "../../components/name-input"
 import { formatRange } from "../lib/dates"
 import type { TripSummary } from "../types"
 
@@ -45,6 +45,7 @@ export default function TripNav({
         <NameInput
           label="New trip name"
           placeholder="Trip name"
+          maxLength={MAX_NAME_LENGTH}
           onSubmit={(name) => createTrip({ name })}
           onClose={() => {
             onCreatingChange(false)

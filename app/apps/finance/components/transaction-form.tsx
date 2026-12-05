@@ -157,7 +157,7 @@ export default function TransactionForm({
       amountCents,
       date: format(date, "yyyy-MM-dd"),
       note: note.trim() || undefined,
-      links,
+      links: links.map(({ url, label }) => ({ url, label: label ?? "" })),
       accountId: fromKey(accountKey),
     }
     const withMerchant = { ...base, merchant: merchant.trim() || undefined }
@@ -354,6 +354,7 @@ export default function TransactionForm({
         <LinksField
           id={`${id}-links`}
           links={links}
+          showEmoji={false}
           onChange={async (next) => setLinks(next)}
         />
       </div>

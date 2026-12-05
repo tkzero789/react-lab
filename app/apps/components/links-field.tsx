@@ -51,13 +51,17 @@ import {
 } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import { MAX_LINK_LABEL_LENGTH, MAX_LINKS } from "@/types/links"
-import { normalizeUrl } from "@/lib/url"
+import { hostOf, normalizeUrl } from "@/lib/url"
 import { LINK_ICONS, linkKind, linkLabel, type Link } from "../lib/links"
 
 type Props = {
   id: string
   links: Link[]
   max?: number
+  /* False hides the label input, and each row shows the host name */
+  showLabel?: boolean
+  /* False hides the emoji picker and the site icon of each row */
+  showEmoji?: boolean
   /* Return the save promise, so a failed save can undo the optimistic change */
   onChange: (links: Link[]) => Promise<unknown>
 }
@@ -89,6 +93,8 @@ export default function LinksField({
   id,
   links: savedLinks,
   max = MAX_LINKS,
+  showLabel = true,
+  showEmoji = true,
   onChange,
 }: Props) {
   const [editingIndex, setEditingIndex] = React.useState<number | null>(null)
@@ -150,6 +156,7 @@ export default function LinksField({
                       id={`${id}-edit-${index}`}
                       initial={link}
                       submitLabel="Save link"
+                      showLabel={showLabel}
                       onSubmit={(next) => {
                         update(index, next)
                         /* An edit can change the URL, and so the ID of the row */
@@ -166,6 +173,8 @@ export default function LinksField({
                     sortableId={ids[index]}
                     rowId={`${id}-${ids[index]}`}
                     link={link}
+                    showLabel={showLabel}
+                    showEmoji={showEmoji}
                     canSort={links.length > 1 && editingIndex === null}
                     onEmojiChange={(emoji) => update(index, { emoji })}
                     onEdit={() => setEditingIndex(index)}
@@ -185,6 +194,7 @@ export default function LinksField({
         <LinkForm
           id={id}
           submitLabel="Add link"
+          showLabel={showLabel}
           onSubmit={(link) => save([...links, link])}
         />
       ) : null}
@@ -197,12 +207,14 @@ function LinkForm({
   id,
   initial,
   submitLabel,
+  showLabel,
   onSubmit,
   onCancel,
 }: {
   id: string
   initial?: Link
   submitLabel: string
+  showLabel: boolean
   onSubmit: (link: Link) => void
   /* Only the edit form has Cancel */
   onCancel?: () => void
@@ -220,10 +232,10 @@ function LinkForm({
       setError("Enter a web link, such as booking.com/hotel")
       return
     }
-    /* Keep the emoji, because this form does not edit it */
+    /* Keep the fields that this form does not edit */
     onSubmit({
       url: href,
-      label: label.trim() || undefined,
+      label: showLabel ? label.trim() || undefined : initial?.label,
       emoji: initial?.emoji,
     })
     if (!isEdit) {
@@ -285,7 +297,7 @@ function LinkForm({
           </Tooltip>
         )}
       </div>
-      {isEdit || url.trim() ? (
+      {showLabel && (isEdit || url.trim()) ? (
         <Input
           aria-label="Link label"
           placeholder="Label (optional)"
@@ -318,6 +330,8 @@ function LinkRow({
   sortableId,
   rowId,
   link,
+  showLabel,
+  showEmoji,
   canSort,
   onEmojiChange,
   onEdit,
@@ -327,13 +341,15 @@ function LinkRow({
   sortableId: string
   rowId: string
   link: Link
+  showLabel: boolean
+  showEmoji: boolean
   canSort: boolean
   onEmojiChange: (emoji: string | undefined) => void
   onEdit: () => void
   onRemove: () => void
   onMove: (direction: "up" | "down") => void
 }) {
-  const label = linkLabel(link)
+  const label = showLabel ? linkLabel(link) : hostOf(link.url)
   const {
     attributes,
     listeners,
@@ -381,7 +397,9 @@ function LinkRow({
         </button>
       ) : null}
 
-      <LinkEmojiPicker link={link} onChange={onEmojiChange} />
+      {showEmoji ? (
+        <LinkEmojiPicker link={link} onChange={onEmojiChange} />
+      ) : null}
 
       <a
         href={link.url}

@@ -31,6 +31,7 @@ import { Migrations } from "@convex-dev/migrations"
 import { components, internal } from "./_generated/api"
 import { DataModel } from "./_generated/dataModel"
 import { legacySources } from "./todos"
+import { toTransactionLink } from "./transactions"
 
 export const migrations = new Migrations<DataModel>(components.migrations)
 export const run = migrations.runner()
@@ -57,6 +58,22 @@ export const backfillTodoAttachments = migrations.define({
 
 export const runBackfillTodoAttachments = migrations.runner(
   internal.migrations.backfillTodoAttachments
+)
+
+/* Give each finance link an empty label in place of a missing one, and remove its emoji */
+export const backfillTransactionLinks = migrations.define({
+  table: "transactions",
+  migrateOne: async (_ctx, transaction) => {
+    const links = transaction.links
+    if (!links?.some((link) => link.label === undefined || "emoji" in link)) {
+      return
+    }
+    return { links: links.map(toTransactionLink) }
+  },
+})
+
+export const runBackfillTransactionLinks = migrations.runner(
+  internal.migrations.backfillTransactionLinks
 )
 
 /* Connections from before permissions could edit trips only, so they keep that access */

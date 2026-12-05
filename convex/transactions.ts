@@ -10,7 +10,13 @@ import {
 } from "./_generated/server"
 import { getOwnAccount } from "./accounts"
 import { getOwnBudget } from "./budgets"
-import { expenseInput, incomeInput, refundInput, transferInput } from "./schema"
+import {
+  expenseInput,
+  incomeInput,
+  refundInput,
+  transferInput,
+  type linkInput,
+} from "./schema"
 import { cleanLinks } from "./urls"
 import { getCurrentUserId } from "./users"
 import {
@@ -30,6 +36,11 @@ export const transactionInput = v.union(
 )
 
 export type TransactionInput = Infer<typeof transactionInput>
+
+/* Accept any link, so a legacy link with no label or an emoji gets the stored shape */
+export function toTransactionLink({ url, label }: Infer<typeof linkInput>) {
+  return { url, label: label ?? "" }
+}
 
 function cleanText(value: string | undefined, max: number, field: string) {
   const text = value?.trim() || undefined
@@ -62,7 +73,7 @@ async function cleanTransaction(
     await getOwnBudget(ctx, userId, input.budgetId)
   }
 
-  const links = cleanLinks(input.links ?? [])
+  const links = cleanLinks(input.links ?? []).map(toTransactionLink)
   return {
     ...input,
     merchant: cleanText(input.merchant, MAX_MERCHANT_LENGTH, "Merchant"),

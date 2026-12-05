@@ -50,7 +50,6 @@ import { api } from "@/convex/_generated/api"
 import type { Id } from "@/convex/_generated/dataModel"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import { LINK_ICONS, linkKind, linkLabel } from "../../lib/links"
 import {
   ALL,
   formatAccount,
@@ -515,53 +514,27 @@ function BudgetCell({
   )
 }
 
-/* The merchant on top, the note below it when both exist, and an icon for each source link */
+/* The merchant on top, and the note below it when both exist */
 function Description({ transaction }: { transaction: Transaction }) {
   const title = getTitle(transaction)
   const detail = transaction.merchant ? transaction.note : undefined
-  const links = transaction.links ?? []
 
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      {/* The click goes up to the row, which opens it. The button gives keyboard users a way to open the row. */}
-      <button
-        type="button"
-        className="flex min-w-0 flex-col rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span className="truncate">
-          {title ?? (
-            <span className="text-muted-foreground">No description</span>
-          )}
-        </span>
-        {detail && (
-          <span className="truncate text-xs text-muted-foreground">
-            {detail}
-          </span>
+    /* The click goes up to the row, which opens it. The button gives keyboard users a way to open the row. */
+    <button
+      type="button"
+      className="flex w-full min-w-0 flex-col rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className="truncate">
+        {title ?? (
+          <span className="text-muted-foreground">No description</span>
         )}
-      </button>
-      {links.length > 0 && (
-        <div className="flex shrink-0 items-center">
-          {links.map((link, index) => {
-            const Icon = LINK_ICONS[linkKind(link.url)]
-            const label = linkLabel(link)
-            return (
-              <a
-                key={`${link.url}#${index}`}
-                href={link.url}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Open ${label}`}
-                title={label}
-                /* The link opens in a new tab, so it must not also open the row */
-                onClick={(e) => e.stopPropagation()}
-                className="flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-button-ghost-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Icon className="size-4" aria-hidden />
-              </a>
-            )
-          })}
-        </div>
+      </span>
+      {detail && (
+        <span className="truncate text-xs text-muted-foreground">
+          {detail}
+        </span>
       )}
-    </div>
+    </button>
   )
 }

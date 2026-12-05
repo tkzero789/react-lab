@@ -17,13 +17,14 @@ import {
   listBudgets as listUserBudgets,
   updateBudget,
 } from "../budgets"
-import { linkInput } from "../schema"
+import { transactionLinkInput } from "../schema"
 import {
   addTransaction,
   deleteTransactions as deleteUserTransactions,
   getOwnTransaction,
   listTransactions as listUserTransactions,
   replaceTransaction,
+  toTransactionLink,
   transactionInput,
   type TransactionInput,
 } from "../transactions"
@@ -66,7 +67,7 @@ export const listTransactions = internalQuery({
         amountCents: row.amountCents,
         merchant: row.merchant ?? null,
         note: row.note ?? null,
-        links: row.links ?? [],
+        links: (row.links ?? []).map(toTransactionLink),
         accountId: row.accountId ?? null,
         externalId: row.externalId ?? null,
         ...((row.type === "expense" || row.type === "refund") && {
@@ -131,7 +132,7 @@ export const updateTransactionFields = internalMutation({
     date: v.optional(v.string()),
     merchant: v.optional(v.string()),
     note: v.optional(v.string()),
-    links: v.optional(v.array(linkInput)),
+    links: v.optional(v.array(transactionLinkInput)),
     accountId: v.optional(v.union(v.id("accounts"), v.null())),
     budgetId: v.optional(v.union(v.id("budgets"), v.null())),
     toAccountId: v.optional(v.union(v.id("accounts"), v.null())),
@@ -144,7 +145,7 @@ export const updateTransactionFields = internalMutation({
       date: changes.date ?? current.date,
       merchant: changes.merchant ?? current.merchant,
       note: changes.note ?? current.note,
-      links: changes.links ?? current.links,
+      links: changes.links ?? current.links?.map(toTransactionLink),
       accountId: merge(changes.accountId, current.accountId),
     }
     const currentBudgetId =

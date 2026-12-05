@@ -14,6 +14,12 @@ export const linkInput = v.object({
   emoji: v.optional(v.string()),
 })
 
+/* A finance link has no emoji. The label is an empty string when the user does not enter one. */
+export const transactionLinkInput = v.object({
+  url: v.string(),
+  label: v.string(),
+})
+
 export const accountKindInput = v.union(
   v.literal("credit"),
   v.literal("debit"),
@@ -28,7 +34,7 @@ const transactionFields = {
   merchant: v.optional(v.string()),
   note: v.optional(v.string()),
   /* Optional because transactions from before this field have no value */
-  links: v.optional(v.array(linkInput)),
+  links: v.optional(v.array(transactionLinkInput)),
   /* The account that pays, gets the money, or sends a transfer. Without it, the account is not known. */
   accountId: v.optional(v.id("accounts")),
 }
@@ -64,6 +70,8 @@ const storedTransactionFields = {
   userId: v.id("users"),
   /* An ID from the source, such as a Gmail message ID. An import skips an ID that it added before. */
   externalId: v.optional(v.string()),
+  /* Legacy links can have no label or an emoji. The backfillTransactionLinks migration changes them. */
+  links: v.optional(v.array(linkInput)),
 }
 
 /* A file in Convex storage, or a link to a file that another site hosts */

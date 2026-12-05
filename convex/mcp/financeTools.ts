@@ -66,7 +66,7 @@ const link = z.object({
   label: z
     .string()
     .max(MAX_LINK_LABEL_LENGTH)
-    .optional()
+    .default("")
     .describe('Short label, such as "Receipt email"'),
 })
 const links = z

@@ -230,7 +230,7 @@ export default function TransactionForm({
         {(panel === "expense" || panel === "refund") && (
           <div className="flex flex-col gap-2">
             <span id={`${id}-budget`} className={labelClass}>
-              Budget
+              Category
             </span>
             {budgetItems.length <= MAX_BUDGET_CHIPS ? (
               <ToggleGroup
@@ -259,7 +259,7 @@ export default function TransactionForm({
               </ToggleGroup>
             ) : (
               <ItemSelect
-                label="Budget"
+                label="Category"
                 items={budgetItems}
                 value={budgetKey}
                 onValueChange={setBudgetKey}

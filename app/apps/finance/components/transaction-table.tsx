@@ -255,7 +255,7 @@ export default function TransactionTable({
           </InputGroupAddon>
           <InputGroupInput
             type="search"
-            aria-label="Search merchants, notes, budgets, and accounts"
+            aria-label="Search merchants, notes, categories, and accounts"
             placeholder="Search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -274,10 +274,10 @@ export default function TransactionTable({
           ]}
         />
         <FilterSelect<BudgetFilter>
-          label="Budget"
+          label="Category"
           value={budgetFilter}
           onValueChange={onBudgetFilterChange}
-          items={[{ value: ALL, label: "All budgets" }, ...budgetItems]}
+          items={[{ value: ALL, label: "All categories" }, ...budgetItems]}
         />
         <FilterSelect<AccountFilter>
           label="Account"
@@ -315,7 +315,7 @@ export default function TransactionTable({
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {selectedHasNoBudget ? (
               <span className="text-xs text-muted-foreground">
-                Income and transfers have no budget
+                Income and transfers have no category
               </span>
             ) : (
               <Select<BudgetKey>
@@ -324,7 +324,7 @@ export default function TransactionTable({
                 onValueChange={(key) => key && handleMove(key)}
               >
                 <SelectTrigger size="sm">
-                  <SelectValue placeholder="Move to budget" />
+                  <SelectValue placeholder="Move to category" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
@@ -400,7 +400,7 @@ export default function TransactionTable({
                   />
                 </TableHead>
                 <TableHead>Description</TableHead>
-                <TableHead>Budget</TableHead>
+                <TableHead>Category</TableHead>
                 <TableHead>Account</TableHead>
                 <TableHead className="pr-4 text-right">Amount</TableHead>
               </TableRow>

@@ -19,7 +19,13 @@ import { toast } from "@/lib/toast"
 import { MAX_BUDGETS } from "@/types/finance"
 import BudgetForm, { type BudgetFormValues } from "./budget-form"
 
-export default function AddBudget({ budgetCount }: { budgetCount: number }) {
+type Props = {
+  budgetCount: number
+  /* The page header uses the primary button. An empty state uses outline, so the screen keeps one primary action. */
+  variant?: "default" | "outline"
+}
+
+export default function AddBudget({ budgetCount, variant = "default" }: Props) {
   const createBudget = useMutation(api.budgets.create)
   const [open, setOpen] = React.useState(false)
   const [isPending, startTransition] = React.useTransition()
@@ -43,8 +49,7 @@ export default function AddBudget({ budgetCount }: { budgetCount: number }) {
       <DialogTrigger
         render={
           <Button
-            variant="outline"
-            size="sm"
+            variant={variant}
             disabled={isFull}
             title={
               isFull ? `You can have up to ${MAX_BUDGETS} budgets` : undefined

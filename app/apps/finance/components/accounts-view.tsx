@@ -20,7 +20,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { MAX_ACCOUNTS } from "@/types/finance"
 import { getAccountStats } from "../lib/accounts"
 import { formatCents } from "../lib/money"
 import {
@@ -52,7 +51,7 @@ export default function AccountsView({ accounts, transactions }: Props) {
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <AddAccount accounts={accounts} />
+          <AddAccount accounts={accounts} variant="outline" />
         </EmptyContent>
       </Empty>
     )
@@ -72,16 +71,6 @@ export default function AccountsView({ accounts, transactions }: Props) {
 
   return (
     <section aria-label="Accounts" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="font-semibold">Spend by account</h2>
-        <span className="text-sm text-muted-foreground tabular-nums">
-          {accounts.length}/{MAX_ACCOUNTS}
-        </span>
-        <div className="ml-auto">
-          <AddAccount accounts={accounts} />
-        </div>
-      </div>
-
       <div className="rounded-md border">
         <Table className="min-w-lg">
           <TableHeader>

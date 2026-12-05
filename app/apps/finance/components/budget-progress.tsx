@@ -1,28 +1,26 @@
-/* Progress bar for spending against a budget limit. It turns red when the budget is over. */
+/* Progress bar for spending against a budget limit, in the budget color */
 
 import { Progress } from "@/components/ui/progress"
-import { cn } from "@/lib/utils"
+import { getBudgetTint } from "../lib/budget-icons"
+import type { Budget } from "../lib/transactions"
 
 type Props = {
-  label: string
+  budget: Pick<Budget, "name" | "color">
   spentCents: number
   limitCents: number
 }
 
 export default function BudgetProgress({
-  label,
+  budget,
   spentCents,
   limitCents,
 }: Props) {
-  const isOver = spentCents > limitCents
-
   return (
     <Progress
       value={Math.min(100, (spentCents / limitCents) * 100)}
-      aria-label={`${label} spending`}
-      className={cn(
-        isOver && "**:data-[slot=progress-indicator]:bg-destructive"
-      )}
+      aria-label={`${budget.name} spending`}
+      data-tint={getBudgetTint(budget.color)}
+      className="**:data-[slot=progress-indicator]:bg-tint"
     />
   )
 }

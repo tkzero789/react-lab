@@ -23,6 +23,8 @@ import {
   type View,
 } from "../lib/views"
 import AccountsView from "./accounts-view"
+import AddAccount from "./add-account"
+import AddBudget from "./add-budget"
 import AddTransaction from "./add-transaction"
 import BudgetsView from "./budgets-view"
 import FinanceMenu from "./finance-menu"
@@ -81,6 +83,17 @@ export default function FinanceApp() {
   }
 
   const viewLabel = VIEWS.find((item) => item.id === view)?.label
+
+  /* Each view adds its own kind of item, so the header shows one primary action */
+  function renderAction() {
+    if (view === "budgets") {
+      return <AddBudget budgetCount={budgets?.length ?? 0} />
+    }
+    if (view === "accounts") {
+      return <AddAccount accounts={accounts ?? []} />
+    }
+    return <AddTransaction budgets={budgets ?? []} accounts={accounts ?? []} />
+  }
 
   function renderView() {
     if (
@@ -154,10 +167,7 @@ export default function FinanceApp() {
             <h1 className="truncate text-xl font-semibold">{viewLabel}</h1>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               <MonthSwitcher month={month} onMonthChange={changeMonth} />
-              <AddTransaction
-                budgets={budgets ?? []}
-                accounts={accounts ?? []}
-              />
+              {renderAction()}
             </div>
           </div>
 

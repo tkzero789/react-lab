@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
 import { getAccountStats } from "../lib/accounts"
-import { getBudgetStats, sortStats } from "../lib/budgets"
+import { getBudgetStats, sortByNeed } from "../lib/budgets"
 import { formatCents } from "../lib/money"
 import {
   formatAccount,
@@ -103,9 +103,8 @@ function AttentionBudgets({
   transactions: Transaction[]
   onShowAll: () => void
 }) {
-  const limited = sortStats(
-    getBudgetStats(budgets, transactions).stats,
-    "need"
+  const limited = sortByNeed(
+    getBudgetStats(budgets, transactions).stats
   ).filter((stat) => stat.ratio !== null)
   const shown = limited.slice(0, ATTENTION_COUNT)
 
@@ -143,7 +142,7 @@ function AttentionBudgets({
                   </span>
                 </div>
                 <BudgetProgress
-                  label={budget.name}
+                  budget={budget}
                   spentCents={spentCents}
                   limitCents={limitCents}
                 />

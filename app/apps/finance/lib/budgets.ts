@@ -19,14 +19,6 @@ export type BudgetStat = {
   ratio: number | null
 }
 
-export type BudgetSort = "need" | "spent" | "name"
-
-export const BUDGET_SORT_LABELS: Record<BudgetSort, string> = {
-  need: "Closest to limit",
-  spent: "Most spent",
-  name: "Name",
-}
-
 function getSpending(transactions: Transaction[]) {
   const spending = new Map<BudgetKey, { cents: number; count: number }>()
   for (const t of transactions) {
@@ -63,12 +55,8 @@ function compareNeed(a: BudgetStat, b: BudgetStat) {
   return b.spentCents - a.spentCents
 }
 
-export function sortStats(stats: BudgetStat[], sort: BudgetSort) {
-  const sorted = [...stats]
-  if (sort === "need") return sorted.sort(compareNeed)
-  if (sort === "spent")
-    return sorted.sort((a, b) => b.spentCents - a.spentCents)
-  return sorted.sort((a, b) => a.budget.name.localeCompare(b.budget.name))
+export function sortByNeed(stats: BudgetStat[]) {
+  return [...stats].sort(compareNeed)
 }
 
 /* Totals for the budgets that have a limit. A budget without a limit cannot run out. */

@@ -20,7 +20,13 @@ import { MAX_ACCOUNTS } from "@/types/finance"
 import type { Account } from "../lib/transactions"
 import AccountForm, { type AccountFormValues } from "./account-form"
 
-export default function AddAccount({ accounts }: { accounts: Account[] }) {
+type Props = {
+  accounts: Account[]
+  /* The page header uses the primary button. An empty state uses outline, so the screen keeps one primary action. */
+  variant?: "default" | "outline"
+}
+
+export default function AddAccount({ accounts, variant = "default" }: Props) {
   const createAccount = useMutation(api.accounts.create)
   const [open, setOpen] = React.useState(false)
   const [isPending, startTransition] = React.useTransition()
@@ -44,8 +50,7 @@ export default function AddAccount({ accounts }: { accounts: Account[] }) {
       <DialogTrigger
         render={
           <Button
-            variant="outline"
-            size="sm"
+            variant={variant}
             disabled={isFull}
             title={
               isFull ? `You can have up to ${MAX_ACCOUNTS} accounts` : undefined

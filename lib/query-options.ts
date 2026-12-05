@@ -19,4 +19,7 @@ export const boxQueries = {
   list: () => convexQuery(api.boxes.list, {}),
   get: (id: Id<"boxes"> | null) =>
     convexQuery(api.boxes.get, id ? { id } : "skip"),
+  items: (scope: "all" | "unboxed" | Id<"boxes">) =>
+    convexQuery(api.boxItems.list, { scope }),
+  tags: () => convexQuery(api.boxTags.list, {}),
 }

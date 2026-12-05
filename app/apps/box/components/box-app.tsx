@@ -1,14 +1,13 @@
 "use client"
 
-/* Box app with the boxes on the left, the items of a box in the middle, and the selected item or the box settings on the right */
+/* Box app with the item lists and boxes on the left, a list of items in the middle, and the selected item, the box settings, or the tags on the right */
 
 import { Id } from "@/convex/_generated/dataModel"
 import { useQuery } from "@tanstack/react-query"
-import { MousePointerClickIcon, PackageIcon, PlusIcon } from "lucide-react"
+import { MousePointerClickIcon } from "lucide-react"
 import { useSearchParams } from "next/navigation"
 import React from "react"
 import SidePanel from "@/components/layout/side-panel"
-import { Button } from "@/components/ui/button"
 import {
   Empty,
   EmptyContent,
@@ -21,43 +20,60 @@ import { Kbd } from "@/components/ui/kbd"
 import Loader from "@/components/ui/loader"
 import { MIN_WIDTH, useMediaQuery } from "@/hooks/use-media-query"
 import { boxQueries } from "@/lib/query-options"
+import { MAX_ITEMS } from "@/types/box"
 import BoxItems from "./box-items"
 import BoxMenu from "./box-menu"
 import BoxNav from "./box-nav"
 import BoxPanel from "./box-panel"
 import ItemPanel from "./item-panel"
-import type { BoxDetail, BoxSummary, Item } from "../types"
+import TagsPanel from "./tags-panel"
+import type { BoxDetail, BoxSummary, Item, ItemScope } from "../types"
 
-/* The box and the selection are in the URL, so a refresh or a shared link opens the same place */
-const BOX_PARAM = "box"
+/* The list and the selection are in the URL, so a refresh or a shared link opens the same place */
+const SCOPE_PARAM = "view"
 const SELECTED_PARAM = "sel"
 
-type Selection = { kind: "box" } | { kind: "item"; id: Id<"boxItems"> }
+type Selection =
+  | { kind: "box" }
+  | { kind: "tags" }
+  | { kind: "item"; id: Id<"boxItems"> }
 
 type Panel =
   | { kind: "box"; box: BoxDetail }
-  | { kind: "item"; item: Item; box: BoxDetail }
+  | { kind: "tags" }
+  | { kind: "item"; item: Item }
 
 function encodeSelection(selection: Selection) {
-  return selection.kind === "box" ? "box" : `item:${selection.id}`
+  return selection.kind === "item" ? `item:${selection.id}` : selection.kind
 }
 
 function decodeSelection(value: string | null): Selection | null {
-  if (value === "box") return { kind: "box" }
+  if (value === "box" || value === "tags") return { kind: value }
   const [kind, id] = value?.split(":") ?? []
   if (kind === "item" && id) return { kind, id: id as Id<"boxItems"> }
   return null
 }
 
-/* A selection that points to a deleted item resolves to null, so the panel closes */
+/* Without a list in the URL, show all items */
+function decodeScope(value: string | null): ItemScope {
+  return (value as ItemScope | null) ?? "all"
+}
+
+function boxIdOf(scope: ItemScope) {
+  return scope === "all" || scope === "unboxed" ? null : scope
+}
+
+/* A selection that points to a deleted or moved item resolves to null, so the panel closes */
 function resolvePanel(
   box: BoxDetail | null | undefined,
+  items: Item[] | undefined,
   selection: Selection | null
 ): Panel | null {
-  if (!box || !selection) return null
-  if (selection.kind === "box") return { kind: "box", box }
-  const item = box.items.find((entry) => entry._id === selection.id)
-  return item ? { kind: "item", item, box } : null
+  if (!selection) return null
+  if (selection.kind === "tags") return { kind: "tags" }
+  if (selection.kind === "box") return box ? { kind: "box", box } : null
+  const item = items?.find((entry) => entry._id === selection.id)
+  return item ? { kind: "item", item } : null
 }
 
 /* The History API updates useSearchParams without a server round trip */
@@ -86,14 +102,17 @@ export default function BoxApp() {
     ...boxQueries.list(),
     select: sortByName,
   })
+  const { data: tags = [] } = useQuery(boxQueries.tags())
   const searchParams = useSearchParams()
   const isNavInline = useMediaQuery(MIN_WIDTH.md)
   const isDetailInline = useMediaQuery(MIN_WIDTH.xl)
 
-  /* Without a box in the URL, show the first box */
-  const boxId =
-    (searchParams.get(BOX_PARAM) as Id<"boxes"> | null) ?? boxes[0]?._id ?? null
+  const scope = decodeScope(searchParams.get(SCOPE_PARAM))
+  const boxId = boxIdOf(scope)
   const { data: box, isPending: isBoxPending } = useQuery(boxQueries.get(boxId))
+  const { data: items, isPending: isItemsPending } = useQuery(
+    boxQueries.items(scope)
+  )
   const selectedParam = searchParams.get(SELECTED_PARAM)
   const selection = React.useMemo(
     () => decodeSelection(selectedParam),
@@ -101,8 +120,8 @@ export default function BoxApp() {
   )
   /* lastPanel compares by reference. A new panel object on each render loops forever. */
   const panel = React.useMemo(
-    () => resolvePanel(box, selection),
-    [box, selection]
+    () => resolvePanel(box, items, selection),
+    [box, items, selection]
   )
 
   const [isNavOpen, setIsNavOpen] = React.useState(false)
@@ -116,10 +135,22 @@ export default function BoxApp() {
   if (panel && panel !== lastPanel) setLastPanel(panel)
   const shownPanel = isDetailInline ? panel : (panel ?? lastPanel)
 
-  function selectBox(id: Id<"boxes">) {
+  /* The tags panel counts the uses of each tag over every item, so it reads all items only while it is open */
+  const { data: allItems = [] } = useQuery({
+    ...boxQueries.items("all"),
+    enabled: shownPanel?.kind === "tags",
+  })
+
+  /* Only the All items list holds every item. The server checks the limit for the other lists. */
+  const canAdd = scope !== "all" || (items?.length ?? 0) < MAX_ITEMS
+
+  function selectScope(next: ItemScope) {
     setIsNavOpen(false)
     setIsCreating(false)
-    setParams({ [BOX_PARAM]: id, [SELECTED_PARAM]: null })
+    setParams({
+      [SCOPE_PARAM]: next === "all" ? null : next,
+      [SELECTED_PARAM]: null,
+    })
   }
 
   function select(next: Selection) {
@@ -135,57 +166,42 @@ export default function BoxApp() {
     if (isDetailInline) select({ kind: "item", id })
   }
 
-  function startCreating() {
-    setIsCreating(true)
-    if (!isNavInline) setIsNavOpen(true)
-  }
-
   if (isBoxesPending) return <Loader />
 
   function renderMiddle() {
-    if (!boxId) {
-      return (
-        <Empty className="p-6 md:p-8">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <PackageIcon />
-            </EmptyMedia>
-            <EmptyTitle>Add your first box</EmptyTitle>
-            <EmptyDescription>
-              Make a box for each storage box or suitcase. Then list what is in
-              it, with a picture and tags for each item.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button variant="outline" onClick={startCreating}>
-              <PlusIcon data-icon="inline-start" />
-              New box
-            </Button>
-          </EmptyContent>
-        </Empty>
-      )
+    if (boxId) {
+      if (isBoxPending) return <Loader />
+      if (!box) {
+        return (
+          <Empty className="p-6 md:p-8">
+            <EmptyHeader>
+              <EmptyTitle>Box not found</EmptyTitle>
+              <EmptyDescription>
+                It was deleted, or the link is not correct.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )
+      }
     }
-    if (isBoxPending) return <Loader />
-    if (!box) {
-      return (
-        <Empty className="p-6 md:p-8">
-          <EmptyHeader>
-            <EmptyTitle>Box not found</EmptyTitle>
-            <EmptyDescription>
-              It was deleted, or the link is not correct.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      )
-    }
+    if (isItemsPending || !items) return <Loader />
     return (
       <BoxItems
-        key={box._id}
-        box={box}
+        key={scope}
+        scope={scope}
+        box={box ?? null}
+        boxes={boxes}
+        items={items}
+        tags={tags}
+        canAdd={canAdd}
         selectedItemId={panel?.kind === "item" ? panel.item._id : null}
-        isBoxSelected={panel?.kind === "box"}
+        openPanel={
+          panel?.kind === "box" || panel?.kind === "tags" ? panel.kind : null
+        }
         onSelectItem={(id) => select({ kind: "item", id })}
+        onSelectScope={selectScope}
         onOpenBox={() => select({ kind: "box" })}
+        onOpenTags={() => select({ kind: "tags" })}
         onAdded={handleAdded}
       />
     )
@@ -196,19 +212,25 @@ export default function BoxApp() {
       return (
         <BoxPanel
           box={shownPanel.box}
+          itemCount={items?.length ?? 0}
           onClose={closePanel}
           onDeleted={() =>
-            setParams({ [BOX_PARAM]: null, [SELECTED_PARAM]: null })
+            setParams({ [SCOPE_PARAM]: null, [SELECTED_PARAM]: null })
           }
         />
       )
+    }
+    if (shownPanel?.kind === "tags") {
+      return <TagsPanel tags={tags} items={allItems} onClose={closePanel} />
     }
     if (shownPanel?.kind === "item") {
       return (
         <ItemPanel
           key={shownPanel.item._id}
           item={shownPanel.item}
-          box={shownPanel.box}
+          boxes={boxes}
+          tags={tags}
+          scope={scope}
           onClose={closePanel}
           onDeleted={closePanel}
         />
@@ -222,16 +244,14 @@ export default function BoxApp() {
           </EmptyMedia>
           <EmptyTitle>No item selected</EmptyTitle>
           <EmptyDescription>
-            Select an item to change its picture and tags.
+            Select an item to change its box, picture, and tags.
           </EmptyDescription>
         </EmptyHeader>
-        {box ? (
-          <EmptyContent>
-            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              Press <Kbd>N</Kbd> to add an item
-            </p>
-          </EmptyContent>
-        ) : null}
+        <EmptyContent>
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            Press <Kbd>N</Kbd> to add an item
+          </p>
+        </EmptyContent>
       </Empty>
     )
   }
@@ -250,8 +270,8 @@ export default function BoxApp() {
       >
         <BoxNav
           boxes={boxes}
-          selectedId={boxId}
-          onSelect={selectBox}
+          scope={scope}
+          onSelect={selectScope}
           isCreating={isCreating}
           onCreatingChange={setIsCreating}
         />

@@ -113,3 +113,37 @@ export const backfillTransactionAccounts = migrations.define({
 export const runBackfillTransactionAccounts = migrations.runner(
   internal.migrations.backfillTransactionAccounts
 )
+
+/* Tags are shared across boxes. A box tag merges into a shared tag of the same user with the same name, or becomes that shared tag. */
+export const mergeBoxTags = migrations.define({
+  table: "boxTags",
+  migrateOne: async (ctx, tag) => {
+    if (tag.boxId === undefined) return
+    const name = tag.name.toLowerCase()
+    const tags = await ctx.db
+      .query("boxTags")
+      .withIndex("by_user", (q) => q.eq("userId", tag.userId))
+      .collect()
+    const shared = tags.find(
+      (t) => t.boxId === undefined && t.name.toLowerCase() === name
+    )
+    if (!shared) return { boxId: undefined }
+
+    const items = await ctx.db
+      .query("boxItems")
+      .withIndex("by_user_and_box", (q) =>
+        q.eq("userId", tag.userId).eq("boxId", tag.boxId)
+      )
+      .collect()
+    for (const item of items) {
+      if (!item.tagIds.includes(tag._id)) continue
+      const tagIds = item.tagIds.map((id) => (id === tag._id ? shared._id : id))
+      await ctx.db.patch("boxItems", item._id, { tagIds: [...new Set(tagIds)] })
+    }
+    await ctx.db.delete("boxTags", tag._id)
+  },
+})
+
+export const runMergeBoxTags = migrations.runner(
+  internal.migrations.mergeBoxTags
+)

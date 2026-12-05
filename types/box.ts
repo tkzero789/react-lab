@@ -2,10 +2,11 @@
 
 export const MAX_BOXES = 50
 
-export const MAX_ITEMS_PER_BOX = 500
+/* The All items view reads every item of the user, so the total stays bounded */
+export const MAX_ITEMS = 2000
 
-/* An item stores its tag IDs in an array, so the tag count of a box stays small */
-export const MAX_TAGS_PER_BOX = 30
+/* An item stores its tag IDs in an array, so the tag count stays small */
+export const MAX_TAGS = 50
 
 export const MAX_NAME_LENGTH = 80
 

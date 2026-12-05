@@ -13,8 +13,9 @@ import {
 
 type Props = {
   title: string
-  deleteLabel: string
-  onDelete: () => void
+  /* Leave out both to hide the delete button */
+  deleteLabel?: string
+  onDelete?: () => void
   onClose: () => void
   /* Extra buttons before Delete */
   actions?: ReactNode
@@ -34,9 +35,11 @@ export default function PanelHeader({
       </h2>
       <div className="flex items-center gap-1">
         {actions}
-        <IconButton label={deleteLabel} onClick={onDelete}>
-          <Trash2Icon />
-        </IconButton>
+        {deleteLabel && onDelete ? (
+          <IconButton label={deleteLabel} onClick={onDelete}>
+            <Trash2Icon />
+          </IconButton>
+        ) : null}
         <IconButton label="Close" onClick={onClose}>
           <XIcon />
         </IconButton>

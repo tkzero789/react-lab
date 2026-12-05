@@ -1,4 +1,4 @@
-/* Storage boxes and suitcases with their items and tags, and the input checks that all box modules share */
+/* Storage boxes and suitcases, and the reads and input checks that all box modules share */
 
 import { ConvexError, v } from "convex/values"
 import type { Doc, Id } from "./_generated/dataModel"
@@ -63,19 +63,33 @@ export async function resolvePicture(
   return file ?? null
 }
 
-/* The item count of a box is bounded by MAX_ITEMS_PER_BOX */
-export async function listItems(ctx: QueryCtx, boxId: Id<"boxes">) {
+/* The item count of a user is bounded by MAX_ITEMS */
+export async function listAllItems(ctx: QueryCtx, userId: Id<"users">) {
   return await ctx.db
     .query("boxItems")
-    .withIndex("by_box", (q) => q.eq("boxId", boxId))
+    .withIndex("by_user_and_box", (q) => q.eq("userId", userId))
     .collect()
 }
 
-/* The tag count of a box is bounded by MAX_TAGS_PER_BOX */
-export async function listTags(ctx: QueryCtx, boxId: Id<"boxes">) {
+/* An undefined box ID lists the items without a box */
+export async function listItems(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  boxId: Id<"boxes"> | undefined
+) {
+  return await ctx.db
+    .query("boxItems")
+    .withIndex("by_user_and_box", (q) =>
+      q.eq("userId", userId).eq("boxId", boxId)
+    )
+    .collect()
+}
+
+/* The tag count of a user is bounded by MAX_TAGS */
+export async function listTags(ctx: QueryCtx, userId: Id<"users">) {
   return await ctx.db
     .query("boxTags")
-    .withIndex("by_box", (q) => q.eq("boxId", boxId))
+    .withIndex("by_user", (q) => q.eq("userId", userId))
     .collect()
 }
 
@@ -117,19 +131,7 @@ export const get = query({
     if (!box || box.userId !== currentUserId) return null
 
     const { userId, picture, ...fields } = box
-    const tags = (await listTags(ctx, id)).map(({ userId, ...tag }) => tag)
-    const items = await Promise.all(
-      (await listItems(ctx, id)).map(async ({ userId, picture, ...item }) => ({
-        ...item,
-        pictureFile: await resolvePicture(ctx, picture),
-      }))
-    )
-    return {
-      ...fields,
-      pictureFile: await resolvePicture(ctx, picture),
-      tags,
-      items,
-    }
+    return { ...fields, pictureFile: await resolvePicture(ctx, picture) }
   },
 })
 
@@ -176,18 +178,15 @@ export const update = mutation({
   },
 })
 
-/* The items and the tags belong to the box, so they go with it */
+/* The items do not need the box, so they move to the Unboxed list */
 export const remove = mutation({
   args: { id: v.id("boxes") },
   handler: async (ctx, { id }) => {
     const userId = await requireUserId(ctx)
     const box = await getOwnBox(ctx, userId, id)
 
-    for (const item of await listItems(ctx, id)) {
-      await deleteItem(ctx, item)
-    }
-    for (const tag of await listTags(ctx, id)) {
-      await ctx.db.delete(tag._id)
+    for (const item of await listItems(ctx, userId, id)) {
+      await ctx.db.patch(item._id, { boxId: undefined })
     }
     await deleteFiles(ctx, uploadIds([box.picture]))
     await ctx.db.delete(id)

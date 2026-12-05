@@ -1,35 +1,57 @@
 "use client"
 
-/* Side panel that edits one item of a box. Each change saves at once. */
+/* Side panel that edits one item, including its box. Each change saves at once. */
 
 import { api } from "@/convex/_generated/api"
 import { Id } from "@/convex/_generated/dataModel"
 import { useConvexMutation } from "@convex-dev/react-query"
 import { useMutation } from "@tanstack/react-query"
 import { FunctionArgs } from "convex/server"
-import { PlusIcon } from "lucide-react"
+import { PackageIcon, PackageOpenIcon, PlusIcon } from "lucide-react"
 import React from "react"
 import AttachmentField from "@/components/attachments/attachment-field"
 import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Toggle } from "@/components/ui/toggle"
 import { useCommitOnBlur } from "@/hooks/use-commit-on-blur"
 import { toast } from "@/lib/toast"
-import { MAX_TAG_LENGTH, MAX_TAGS_PER_BOX } from "@/types/box"
+import { MAX_TAG_LENGTH, MAX_TAGS } from "@/types/box"
 import DeleteDialog from "../../components/delete-dialog"
 import NameInput from "../../components/name-input"
 import PanelHeader from "../../components/panel-header"
-import type { BoxDetail, Item } from "../types"
+import type { BoxSummary, Item, ItemScope, Tag } from "../types"
 
 type ItemPatch = Omit<FunctionArgs<typeof api.boxItems.update>, "id">
 
+/* A select value cannot be null, so this value stands for no box */
+const UNBOXED = "unboxed"
+
 type Props = {
   item: Item
-  box: BoxDetail
+  boxes: BoxSummary[]
+  tags: Tag[]
+  /* The list in the middle. A move out of it closes the panel, so a toast confirms the move. */
+  scope: ItemScope
   onClose: () => void
   onDeleted: () => void
 }
 
-export default function ItemPanel({ item, box, onClose, onDeleted }: Props) {
+export default function ItemPanel({
+  item,
+  boxes,
+  tags: allTags,
+  scope,
+  onClose,
+  onDeleted,
+}: Props) {
   const id = React.useId()
   const [isDeleteOpen, setIsDeleteOpen] = React.useState(false)
   const [isAddingTag, setIsAddingTag] = React.useState(false)
@@ -41,6 +63,11 @@ export default function ItemPanel({ item, box, onClose, onDeleted }: Props) {
     variables,
   } = useMutation({
     mutationFn: (patch: ItemPatch) => updateItem({ id: item._id, ...patch }),
+    onSuccess: (_, patch) => {
+      if (patch.boxId === undefined || scope === "all") return
+      if ((patch.boxId ?? UNBOXED) === scope) return
+      toast.success(`Moved “${item.name}” to ${boxName(patch.boxId)}`)
+    },
     onError: (error) => toast.error(error.message),
   })
 
@@ -60,10 +87,24 @@ export default function ItemPanel({ item, box, onClose, onDeleted }: Props) {
 
   /* Show the new tags at once. The live query catches up a moment later. */
   const tagIds = isSaving && variables?.tagIds ? variables.tagIds : item.tagIds
+  const boxId =
+    isSaving && variables?.boxId !== undefined
+      ? variables.boxId
+      : (item.boxId ?? null)
 
-  const tags = [...box.tags].sort((a, b) =>
+  const tags = [...allTags].sort((a, b) =>
     a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
   )
+  const boxOptions = [
+    { value: UNBOXED, label: "Unboxed" },
+    ...boxes.map((entry) => ({ value: entry._id, label: entry.name })),
+  ]
+
+  function boxName(id: Id<"boxes"> | null) {
+    return id
+      ? (boxes.find((entry) => entry._id === id)?.name ?? "")
+      : "Unboxed"
+  }
 
   const nameField = useCommitOnBlur(item.name, (next) => {
     const name = next.trim()
@@ -82,7 +123,7 @@ export default function ItemPanel({ item, box, onClose, onDeleted }: Props) {
   async function addTag(name: string) {
     let tagId: Id<"boxTags">
     try {
-      tagId = await createTag({ boxId: box._id, name })
+      tagId = await createTag({ name })
     } catch {
       /* onError of the mutation shows the toast */
       return
@@ -93,7 +134,7 @@ export default function ItemPanel({ item, box, onClose, onDeleted }: Props) {
   return (
     <div className="flex flex-col gap-6 p-4 md:p-6">
       <PanelHeader
-        title={box.name}
+        title={boxName(item.boxId ?? null)}
         deleteLabel="Delete item"
         onDelete={() => setIsDeleteOpen(true)}
         onClose={onClose}
@@ -112,6 +153,39 @@ export default function ItemPanel({ item, box, onClose, onDeleted }: Props) {
       </div>
 
       <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-x-4 gap-y-6">
+        <dt className="pt-1.5 text-sm text-muted-foreground">
+          <label htmlFor={`${id}-box`}>Box</label>
+        </dt>
+        <dd>
+          <Select
+            items={boxOptions}
+            value={boxId ?? UNBOXED}
+            onValueChange={(next) => {
+              if (!next) return
+              const nextId = next === UNBOXED ? null : (next as Id<"boxes">)
+              if (nextId !== boxId) save({ boxId: nextId })
+            }}
+          >
+            <SelectTrigger id={`${id}-box`} className="w-full max-w-64">
+              {boxId ? <PackageIcon /> : <PackageOpenIcon />}
+              <SelectValue className="truncate" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value={UNBOXED}>Unboxed</SelectItem>
+              </SelectGroup>
+              {boxes.length > 0 ? <SelectSeparator /> : null}
+              <SelectGroup>
+                {boxes.map((entry) => (
+                  <SelectItem key={entry._id} value={entry._id}>
+                    {entry.name}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </dd>
+
         <dt className="pt-1 text-sm text-muted-foreground">Picture</dt>
         <dd>
           <AttachmentField
@@ -155,7 +229,7 @@ export default function ItemPanel({ item, box, onClose, onDeleted }: Props) {
             <Button
               variant="ghost"
               size="sm"
-              disabled={tags.length >= MAX_TAGS_PER_BOX}
+              disabled={tags.length >= MAX_TAGS}
               onClick={() => setIsAddingTag(true)}
               className="text-muted-foreground"
             >

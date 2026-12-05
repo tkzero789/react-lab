@@ -13,12 +13,12 @@ import { toast } from "@/lib/toast"
 import { MAX_BOXES, MAX_NAME_LENGTH } from "@/types/box"
 import BoxPicture from "./box-picture"
 import NameInput from "../../components/name-input"
-import type { BoxSummary } from "../types"
+import type { BoxSummary, ItemScope } from "../types"
 
 type Props = {
   boxes: BoxSummary[]
-  selectedId: Id<"boxes"> | null
-  onSelect: (id: Id<"boxes">) => void
+  scope: ItemScope
+  onSelect: (scope: ItemScope) => void
   /* The middle panel can also start a new box, so the parent owns this state */
   isCreating: boolean
   onCreatingChange: (isCreating: boolean) => void
@@ -26,7 +26,7 @@ type Props = {
 
 export default function BoxNav({
   boxes,
-  selectedId,
+  scope,
   onSelect,
   isCreating,
   onCreatingChange,
@@ -73,7 +73,7 @@ export default function BoxNav({
       {boxes.length > 0 ? (
         <ul className="flex flex-col gap-0.5">
           {boxes.map((box) => {
-            const isActive = box._id === selectedId
+            const isActive = box._id === scope
             return (
               <li key={box._id}>
                 <Button

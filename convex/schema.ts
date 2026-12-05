@@ -339,19 +339,21 @@ export default defineSchema({
     name: v.string(),
     picture: v.optional(fileSourceInput),
   }).index("by_user", ["userId"]),
-  /* Each box has its own tags, so a tag ID is valid only on an item of the same box */
+  /* Tags belong to the user, so an item keeps its tags when it moves to another box */
   boxTags: defineTable({
     userId: v.id("users"),
-    boxId: v.id("boxes"),
     name: v.string(),
-  }).index("by_box", ["boxId"]),
+    /* Legacy field. The mergeBoxTags migration clears it. */
+    boxId: v.optional(v.id("boxes")),
+  }).index("by_user", ["userId"]),
+  /* An item without a box shows in the Unboxed list until the user packs it */
   boxItems: defineTable({
     userId: v.id("users"),
-    boxId: v.id("boxes"),
+    boxId: v.optional(v.id("boxes")),
     name: v.string(),
     picture: v.optional(fileSourceInput),
     tagIds: v.array(v.id("boxTags")),
-  }).index("by_box", ["boxId"]),
+  }).index("by_user_and_box", ["userId", "boxId"]),
 
   /* The union lets only an expense or a refund have a budget, and only a transfer have a second account */
   transactions: defineTable(

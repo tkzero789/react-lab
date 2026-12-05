@@ -248,6 +248,9 @@ export const listAccounts = internalQuery({
       name: account.name,
       kind: account.kind,
       last4: account.last4 ?? null,
+      issuer: account.issuer ?? null,
+      network: account.network ?? null,
+      fundingAccountId: account.fundingAccountId ?? null,
     }))
   },
 })
@@ -266,13 +269,17 @@ export const updateAccountFields = internalMutation({
     name: v.optional(v.string()),
     kind: v.optional(accountFields.kind),
     last4: v.optional(v.union(v.string(), v.null())),
+    issuer: accountFields.issuer,
+    network: accountFields.network,
+    fundingAccountId: accountFields.fundingAccountId,
   },
-  handler: async (ctx, { userId, id, name, kind, last4 }) => {
+  handler: async (ctx, { userId, id, name, kind, last4, ...options }) => {
     const current = await getOwnAccount(ctx, userId, id)
     await updateAccount(ctx, userId, id, {
       name: name ?? current.name,
       kind: kind ?? current.kind,
       last4: last4 === null ? undefined : (last4 ?? current.last4),
+      ...options,
     })
   },
 })

@@ -24,7 +24,9 @@ export const accountKindInput = v.union(
   v.literal("credit"),
   v.literal("debit"),
   v.literal("bank"),
-  v.literal("cash")
+  v.literal("cash"),
+  /* A digital wallet, such as PayPal */
+  v.literal("wallet")
 )
 
 const transactionFields = {
@@ -275,6 +277,11 @@ export default defineSchema({
     kind: accountKindInput,
     /* A string, because a number drops the leading zero of "0412" */
     last4: v.optional(v.string()),
+    /* Strings, not literal unions, so that a removed option does not make old documents invalid. The writes check the lists in types. */
+    issuer: v.optional(v.string()),
+    network: v.optional(v.string()),
+    /* The card or bank account that a wallet charges. The user sets it. The app does not check it with the provider. */
+    fundingAccountId: v.optional(v.id("accounts")),
   }).index("by_user", ["userId"]),
 
   trips: defineTable({

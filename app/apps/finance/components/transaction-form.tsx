@@ -12,19 +12,9 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { api } from "@/convex/_generated/api"
-import { cn } from "@/lib/utils"
 import { MAX_MERCHANT_LENGTH, MAX_NOTE_LENGTH } from "@/types/finance"
 import DatePicker, { type DatePreset } from "../../components/date-picker"
 import LinksField from "../../components/links-field"
@@ -44,7 +34,9 @@ import {
   type Transaction,
   type TransactionType,
 } from "../lib/transactions"
+import AccountLogo from "./account-logo"
 import BudgetIcon from "./budget-icon"
+import ItemSelect, { type SelectOption } from "./item-select"
 
 export type TransactionInput = FunctionArgs<
   typeof api.transactions.add
@@ -62,9 +54,6 @@ type Props = {
 }
 
 const labelClass = "text-sm font-medium"
-
-/* Chips save a click, but too many chips are hard to scan, so a long list uses a select */
-const MAX_BUDGET_CHIPS = 12
 
 const DATE_PRESETS: DatePreset[] = [
   { label: "Today", days: 0 },
@@ -139,13 +128,21 @@ export default function TransactionForm({
     accountKey !== NO_ACCOUNT &&
     accountKey === toAccountKey
 
-  const budgetItems: { value: BudgetKey; label: string; budget?: Budget }[] = [
+  const budgetItems: SelectOption<BudgetKey>[] = [
     { value: UNASSIGNED, label: "Unassigned" },
-    ...budgets.map((b) => ({ value: b._id, label: b.name, budget: b })),
+    ...budgets.map((b) => ({
+      value: b._id,
+      label: b.name,
+      icon: <BudgetIcon budget={b} size="sm" />,
+    })),
   ]
-  const accountItems: { value: AccountKey; label: string }[] = [
+  const accountItems: SelectOption<AccountKey>[] = [
     { value: NO_ACCOUNT, label: "Not shown" },
-    ...accounts.map((a) => ({ value: a._id, label: formatAccount(a) })),
+    ...accounts.map((a) => ({
+      value: a._id,
+      label: formatAccount(a),
+      icon: <AccountLogo account={a} size="sm" />,
+    })),
   ]
 
   function handleSubmit(e: React.SubmitEvent<HTMLFormElement>) {
@@ -229,42 +226,13 @@ export default function TransactionForm({
 
         {(panel === "expense" || panel === "refund") && (
           <div className="flex flex-col gap-2">
-            <span id={`${id}-budget`} className={labelClass}>
-              Category
-            </span>
-            {budgetItems.length <= MAX_BUDGET_CHIPS ? (
-              <ToggleGroup
-                variant="outline"
-                size="sm"
-                spacing={1}
-                value={[budgetKey]}
-                onValueChange={([next]) =>
-                  next && setBudgetKey(next as BudgetKey)
-                }
-                aria-labelledby={`${id}-budget`}
-                className="w-full flex-wrap"
-              >
-                {budgetItems.map((item) => (
-                  <ToggleGroupItem
-                    key={item.value}
-                    value={item.value}
-                    className={cn(item.budget && "pl-1")}
-                  >
-                    {item.budget && (
-                      <BudgetIcon budget={item.budget} size="sm" />
-                    )}
-                    {item.label}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            ) : (
-              <ItemSelect
-                label="Category"
-                items={budgetItems}
-                value={budgetKey}
-                onValueChange={setBudgetKey}
-              />
-            )}
+            <span className={labelClass}>Category</span>
+            <ItemSelect
+              label="Category"
+              items={budgetItems}
+              value={budgetKey}
+              onValueChange={setBudgetKey}
+            />
           </div>
         )}
 
@@ -372,38 +340,5 @@ export default function TransactionForm({
         </Button>
       </div>
     </div>
-  )
-}
-
-function ItemSelect<Value extends string>({
-  label,
-  items,
-  value,
-  onValueChange,
-}: {
-  label: string
-  items: { value: Value; label: string }[]
-  value: Value
-  onValueChange: (value: Value) => void
-}) {
-  return (
-    <Select<Value>
-      items={items}
-      value={value}
-      onValueChange={(next) => next && onValueChange(next)}
-    >
-      <SelectTrigger aria-label={label} className="w-full">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          {items.map((item) => (
-            <SelectItem key={item.value} value={item.value}>
-              {item.label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
   )
 }

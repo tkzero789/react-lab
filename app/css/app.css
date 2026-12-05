@@ -138,6 +138,17 @@
   --color-trip-stay-muted: var(--trip-stay-muted);
 }
 
+/* Bank and card network logos use brand colors for a white surface, so the surface stays white in dark mode */
+:root,
+.light,
+.dark {
+  --finance-logo-surface: var(--pearl);
+}
+
+@theme inline {
+  --color-finance-logo-surface: var(--finance-logo-surface);
+}
+
 /* The card goes above the pins and the map buttons. The map root isolates it from the page. */
 .trip-map-popup {
   z-index: 10;

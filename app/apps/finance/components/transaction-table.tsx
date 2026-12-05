@@ -46,6 +46,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { api } from "@/convex/_generated/api"
 import type { Id } from "@/convex/_generated/dataModel"
 import { toast } from "@/lib/toast"
@@ -73,6 +78,7 @@ import {
   type BudgetKey,
   type Transaction,
 } from "../lib/transactions"
+import { getAccountLogo, BrandLogo } from "./account-logo"
 import BudgetIcon from "./budget-icon"
 import TransactionDetails from "./transaction-details"
 
@@ -169,6 +175,7 @@ export default function TransactionTable({
   const budgetsById = new Map(budgets.map((b) => [b._id, b]))
   const budgetNames = new Map(budgets.map((b) => [b._id, b.name]))
   const accountNames = new Map(accounts.map((a) => [a._id, formatAccount(a)]))
+  const accountsById = new Map(accounts.map((a) => [a._id, a]))
   const budgetItems: Item<BudgetKey>[] = [
     { value: UNASSIGNED, label: "Unassigned" },
     ...budgets.map((b) => ({ value: b._id, label: b.name })),
@@ -293,25 +300,24 @@ export default function TransactionTable({
             Clear filters
           </Button>
         )}
-      </div>
 
-      {selected.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border p-2">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={clearSelection}
-            aria-label="Clear selection"
-          >
-            <XIcon />
-          </Button>
-          <span className="text-sm font-medium tabular-nums">
-            {selected.length} selected
-          </span>
-          <span className="text-sm text-muted-foreground tabular-nums">
-            {formatNet(getTotals(selected).netCents)}
-          </span>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+        {/* The selection sits in the filter row, so selecting a row does not push the table down */}
+        {selected.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={clearSelection}
+              aria-label="Clear selection"
+            >
+              <XIcon />
+            </Button>
+            <span className="text-sm font-medium tabular-nums">
+              {selected.length} selected
+            </span>
+            <span className="text-sm text-muted-foreground tabular-nums">
+              {formatNet(getTotals(selected).netCents)}
+            </span>
             {selectedHasNoBudget ? (
               <span className="text-xs text-muted-foreground">
                 Income and transfers have no category
@@ -364,8 +370,8 @@ export default function TransactionTable({
               </AlertDialogContent>
             </AlertDialog>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {visible.length === 0 ? (
         <Empty className="rounded-md border p-6 md:p-8">
@@ -424,7 +430,7 @@ export default function TransactionTable({
                         selectedIds.has(t._id) ? "selected" : undefined
                       }
                       onClick={() => openDetail(t)}
-                      className="pressable cursor-pointer active:bg-muted"
+                      className="cursor-pointer active:bg-muted"
                     >
                       {/* A click on the checkbox selects the row, so it must not open the row */}
                       <TableCell
@@ -435,6 +441,7 @@ export default function TransactionTable({
                           checked={selectedIds.has(t._id)}
                           onCheckedChange={(checked) => toggle(t._id, checked)}
                           aria-label="Select transaction"
+                          className="bg-background"
                         />
                       </TableCell>
                       <TableCell className="max-w-72">
@@ -447,12 +454,11 @@ export default function TransactionTable({
                           budgetNames={budgetNames}
                         />
                       </TableCell>
-                      <TableCell className="max-w-56 truncate">
-                        {getAccountLabel(t, accountNames) ?? (
-                          <span className="text-muted-foreground">
-                            Not shown
-                          </span>
-                        )}
+                      <TableCell className="max-w-56">
+                        <AccountCell
+                          transaction={t}
+                          accountsById={accountsById}
+                        />
                       </TableCell>
                       <TableCell
                         className={cn(
@@ -514,6 +520,79 @@ function BudgetCell({
   )
 }
 
+/* A transfer shows both of its accounts */
+function AccountCell({
+  transaction,
+  accountsById,
+}: {
+  transaction: Transaction
+  accountsById: Map<Id<"accounts">, Account>
+}) {
+  const mark = (id: Id<"accounts"> | undefined) => (
+    <AccountMark id={id} accountsById={accountsById} />
+  )
+  if (transaction.type === "transfer") {
+    return (
+      <span className="flex min-w-0 items-center gap-1.5">
+        {mark(transaction.accountId)}
+        <span aria-hidden className="text-muted-foreground">
+          →
+        </span>
+        <span className="sr-only">to</span>
+        {mark(transaction.toAccountId)}
+      </span>
+    )
+  }
+  return mark(transaction.accountId)
+}
+
+/* The logo alone does not tell two cards of one bank apart, so the last 4 digits stay next to it */
+function AccountMark({
+  id,
+  accountsById,
+}: {
+  id: Id<"accounts"> | undefined
+  accountsById: Map<Id<"accounts">, Account>
+}) {
+  const account = id ? accountsById.get(id) : undefined
+  if (!account) {
+    return (
+      <span className="truncate text-muted-foreground">
+        {id ? "Unknown" : "Not shown"}
+      </span>
+    )
+  }
+
+  const label = formatAccount(account)
+  const logo = getAccountLogo(account)
+  if (!logo) return <span className="truncate">{label}</span>
+
+  const funding = account.fundingAccountId
+    ? accountsById.get(account.fundingAccountId)
+    : undefined
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={<span className="inline-flex shrink-0 items-center gap-1" />}
+      >
+        <BrandLogo logo={logo} />
+        {account.last4 && (
+          <span
+            aria-hidden
+            className="text-xs text-muted-foreground tabular-nums"
+          >
+            {account.last4}
+          </span>
+        )}
+        <span className="sr-only">{label}</span>
+      </TooltipTrigger>
+      <TooltipContent>
+        {funding ? `${label}, paid from ${formatAccount(funding)}` : label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 /* The merchant on top, and the note below it when both exist */
 function Description({ transaction }: { transaction: Transaction }) {
   const title = getTitle(transaction)
@@ -526,14 +605,10 @@ function Description({ transaction }: { transaction: Transaction }) {
       className="flex w-full min-w-0 flex-col rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <span className="truncate">
-        {title ?? (
-          <span className="text-muted-foreground">No description</span>
-        )}
+        {title ?? <span className="text-muted-foreground">No description</span>}
       </span>
       {detail && (
-        <span className="truncate text-xs text-muted-foreground">
-          {detail}
-        </span>
+        <span className="truncate text-xs text-muted-foreground">{detail}</span>
       )}
     </button>
   )

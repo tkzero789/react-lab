@@ -25,10 +25,12 @@ import { getAccountStats } from "../lib/accounts"
 import { formatCents } from "../lib/money"
 import {
   ACCOUNT_KIND_LABELS,
+  formatAccount,
   type Account,
   type Transaction,
 } from "../lib/transactions"
 import AccountActions from "./account-actions"
+import AccountLogo from "./account-logo"
 import AddAccount from "./add-account"
 
 type Props = {
@@ -50,7 +52,7 @@ export default function AccountsView({ accounts, transactions }: Props) {
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <AddAccount accountCount={0} />
+          <AddAccount accounts={accounts} />
         </EmptyContent>
       </Empty>
     )
@@ -60,6 +62,13 @@ export default function AccountsView({ accounts, transactions }: Props) {
   const totalSpent =
     stats.reduce((sum, stat) => sum + stat.spentCents, 0) + notShown.spentCents
   const totalPaid = stats.reduce((sum, stat) => sum + stat.paidCents, 0)
+  const accountsById = new Map(accounts.map((a) => [a._id, a]))
+
+  function getFundingLabel(account: Account) {
+    const funding =
+      account.fundingAccountId && accountsById.get(account.fundingAccountId)
+    return funding ? ` · Paid from ${formatAccount(funding)}` : null
+  }
 
   return (
     <section aria-label="Accounts" className="flex flex-col gap-3">
@@ -69,7 +78,7 @@ export default function AccountsView({ accounts, transactions }: Props) {
           {accounts.length}/{MAX_ACCOUNTS}
         </span>
         <div className="ml-auto">
-          <AddAccount accountCount={accounts.length} />
+          <AddAccount accounts={accounts} />
         </div>
       </div>
 
@@ -87,19 +96,26 @@ export default function AccountsView({ accounts, transactions }: Props) {
             {stats.map(({ account, spentCents, paidCents }) => (
               <TableRow key={account._id}>
                 <TableCell className="pl-4">
-                  <div className="flex min-w-0 flex-col">
-                    <span className="truncate font-medium">
-                      {account.name}
-                      {account.last4 && (
-                        <span className="font-normal text-muted-foreground">
-                          {" "}
-                          ••{account.last4}
-                        </span>
-                      )}
+                  <div className="flex min-w-0 items-center gap-3">
+                    {/* A fixed slot keeps the names in line when some accounts have no logo */}
+                    <span className="flex w-16 shrink-0 justify-center">
+                      <AccountLogo account={account} />
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      {ACCOUNT_KIND_LABELS[account.kind]}
-                    </span>
+                    <div className="flex min-w-0 flex-col">
+                      <span className="truncate font-medium">
+                        {account.name}
+                        {account.last4 && (
+                          <span className="font-normal text-muted-foreground">
+                            {" "}
+                            ••{account.last4}
+                          </span>
+                        )}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {ACCOUNT_KIND_LABELS[account.kind]}
+                        {getFundingLabel(account)}
+                      </span>
+                    </div>
                   </div>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">

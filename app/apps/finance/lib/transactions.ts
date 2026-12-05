@@ -37,6 +37,7 @@ export const ACCOUNT_KIND_LABELS: Record<AccountKind, string> = {
   debit: "Debit card",
   bank: "Bank account",
   cash: "Cash",
+  wallet: "Wallet",
 }
 
 export const ACCOUNT_KINDS = Object.keys(ACCOUNT_KIND_LABELS) as AccountKind[]

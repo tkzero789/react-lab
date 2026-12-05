@@ -6,12 +6,14 @@ import { internal } from "../_generated/api"
 import type { Id } from "../_generated/dataModel"
 import type { ActionCtx } from "../_generated/server"
 import {
+  ACCOUNT_ISSUERS,
   BUDGET_ICONS,
   LAST4_PATTERN,
   MAX_EXTERNAL_ID_LENGTH,
   MAX_MERCHANT_LENGTH,
   MAX_NAME_LENGTH,
   MAX_NOTE_LENGTH,
+  PAYMENT_NETWORKS,
 } from "../../types/finance"
 import { MAX_LINK_LABEL_LENGTH, MAX_LINKS } from "../../types/links"
 import { TINTS } from "../../types/tint"
@@ -33,12 +35,12 @@ A transaction has a type:
 - refund: money back for an expense. It subtracts from the spend of its budget.
 - income: money in, such as a salary.
 - transfer: money between two accounts of the user, such as a credit card payment. It is not spend or income.
-An account is a card, a bank account, or cash. accountId is the account that pays, gets the money, or sends the transfer. Leave it out when the source does not show the account.
+An account is a card, a bank account, cash, or a wallet such as PayPal. accountId is the account that pays, gets the money, or sends the transfer. Leave it out when the source does not show the account.
 merchant is the shop or payer only, such as "Amazon.com". Put order details, such as an order number, in the note.
 links holds source links, such as the receipt email. A list field, such as links, replaces the whole list.
 ${
   access === "write"
-    ? `Call list_budgets and list_accounts to get IDs before you add transactions. Create an account when the user names a card that is not in the list.
+    ? `Call list_budgets and list_accounts to get IDs before you add transactions. Create an account when the user names a card that is not in the list. A new card or bank account needs its last 4 digits: when the source does not show them, ask the user, or leave accountId out.
 When you import from a source such as email, send externalId with the message ID. The tool skips a transaction with an externalId that it added before, so an import can run again.`
     : "This connection can only read finance data."
 }`
@@ -78,12 +80,27 @@ const links = z
 const budgetId = z.string().describe("Budget ID from list_budgets")
 const accountId = z.string().describe("Account ID from list_accounts")
 const accountKind = z
-  .enum(["credit", "debit", "bank", "cash"])
-  .describe("Credit card, debit card, bank account, or cash")
+  .enum(["credit", "debit", "bank", "cash", "wallet"])
+  .describe("Credit card, debit card, bank account, cash, or wallet")
+const accountIssuer = z
+  .enum(ACCOUNT_ISSUERS)
+  .describe(
+    "The bank of a card or bank account, or paypal for a wallet. Cash has none."
+  )
+const paymentNetwork = z
+  .enum(PAYMENT_NETWORKS)
+  .describe("The network of a credit or debit card")
+const fundingAccountId = z
+  .string()
+  .describe(
+    "Only for a wallet: the credit card, debit card, or bank account from list_accounts that the wallet charges"
+  )
 const last4 = z
   .string()
   .regex(LAST4_PATTERN)
-  .describe("Last 4 digits of the card or account number")
+  .describe(
+    "Last 4 digits of the card or account number. A credit card, debit card, or bank account needs them. Cash and a wallet have none."
+  )
 const transactionId = z
   .string()
   .describe("Transaction ID from list_transactions")
@@ -199,7 +216,7 @@ export function registerFinanceTools(
     "list_accounts",
     {
       description:
-        "List the user's cards, bank accounts, and cash, with the last 4 digits",
+        "List the user's cards, bank accounts, cash, and wallets, with the last 4 digits, the bank, and the card network",
       annotations: readOnly,
     },
     async () =>
@@ -383,19 +400,23 @@ export function registerFinanceTools(
     "create_account",
     {
       description:
-        "Create a card, bank account, or cash account. The name and the last 4 digits together must be unique.",
+        "Create a card, bank account, cash account, or wallet. A card or bank account needs last4. The name and the last 4 digits together must be unique.",
       inputSchema: {
         name: accountName,
         kind: accountKind,
         last4: last4.optional(),
+        issuer: accountIssuer.optional(),
+        network: paymentNetwork.optional(),
+        fundingAccountId: fundingAccountId.optional(),
       },
       annotations: additive,
     },
-    async (args) =>
-      run("create_account", args, async () => ({
+    async ({ fundingAccountId, ...args }) =>
+      run("create_account", { fundingAccountId, ...args }, async () => ({
         accountId: await ctx.runMutation(internal.mcp.finance.addAccount, {
           userId,
           ...args,
+          fundingAccountId: fundingAccountId as Id<"accounts"> | undefined,
         }),
       }))
   )
@@ -411,16 +432,36 @@ export function registerFinanceTools(
         last4: last4
           .nullable()
           .optional()
-          .describe("Last 4 digits. Null removes them."),
+          .describe(
+            "Last 4 digits. Null removes them, which only cash and a wallet allow."
+          ),
+        issuer: accountIssuer
+          .nullable()
+          .optional()
+          .describe("The bank, or paypal for a wallet. Null removes it."),
+        network: paymentNetwork
+          .nullable()
+          .optional()
+          .describe("The card network. Null removes it."),
+        fundingAccountId: fundingAccountId
+          .nullable()
+          .optional()
+          .describe(
+            "Only for a wallet: the account from list_accounts that the wallet charges. Null removes it."
+          ),
       },
       annotations: edit,
     },
-    async ({ accountId, ...args }) =>
-      run("update_account", { accountId, ...args }, () =>
+    async ({ accountId, fundingAccountId, ...args }) =>
+      run("update_account", { accountId, fundingAccountId, ...args }, () =>
         ctx.runMutation(internal.mcp.finance.updateAccountFields, {
           userId,
           id: accountId as Id<"accounts">,
           ...args,
+          fundingAccountId: fundingAccountId as
+            | Id<"accounts">
+            | null
+            | undefined,
         })
       )
   )

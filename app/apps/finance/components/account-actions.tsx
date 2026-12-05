@@ -144,6 +144,7 @@ export default function AccountActions({ account, accounts }: Props) {
           <DialogBody className="flex flex-1 flex-col p-0">
             <AccountForm
               account={account}
+              accounts={accounts}
               onSubmit={handleUpdate}
               submitLabel="Save Changes"
               isPending={isPending}

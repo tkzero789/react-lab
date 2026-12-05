@@ -1,6 +1,6 @@
-/* Cards, bank accounts, and cash that finance transactions move money through */
+/* Cards, bank accounts, cash, and wallets that finance transactions move money through */
 
-import { ConvexError, v, type Infer } from "convex/values"
+import { ConvexError, v, type ObjectType } from "convex/values"
 import type { Doc, Id } from "./_generated/dataModel"
 import {
   mutation,
@@ -10,19 +10,28 @@ import {
 } from "./_generated/server"
 import { accountKindInput } from "./schema"
 import { getCurrentUserId } from "./users"
-import { LAST4_PATTERN, MAX_ACCOUNTS, MAX_NAME_LENGTH } from "../types/finance"
+import {
+  canFundWallet,
+  getIssuersForKind,
+  hasLast4,
+  hasNetwork,
+  isPaymentNetwork,
+  LAST4_PATTERN,
+  MAX_ACCOUNTS,
+  MAX_NAME_LENGTH,
+} from "../types/finance"
 
 export const accountFields = {
   name: v.string(),
   kind: accountKindInput,
   last4: v.optional(v.string()),
+  /* Null removes the value. Leave it out to keep the stored value, so that a client without the field does not clear it. */
+  issuer: v.optional(v.union(v.string(), v.null())),
+  network: v.optional(v.union(v.string(), v.null())),
+  fundingAccountId: v.optional(v.union(v.id("accounts"), v.null())),
 }
 
-type AccountArgs = {
-  name: string
-  kind: Infer<typeof accountKindInput>
-  last4?: string
-}
+type AccountArgs = ObjectType<typeof accountFields>
 
 export async function getOwnAccount(
   ctx: QueryCtx,
@@ -36,16 +45,37 @@ export async function getOwnAccount(
   return account
 }
 
-function cleanAccount(args: AccountArgs, otherAccounts: Doc<"accounts">[]) {
+/* A sent value that does not fit is an error. A stored value that no longer fits the kind is dropped. */
+function resolveOption<T extends string>(
+  sent: T | null | undefined,
+  stored: T | undefined,
+  isAllowed: (value: T) => boolean,
+  error: (value: T) => string
+) {
+  if (sent === null) return undefined
+  if (sent !== undefined) {
+    if (!isAllowed(sent)) throw new ConvexError(error(sent))
+    return sent
+  }
+  return stored !== undefined && isAllowed(stored) ? stored : undefined
+}
+
+function cleanAccount(
+  args: AccountArgs,
+  current: Doc<"accounts"> | undefined,
+  otherAccounts: Doc<"accounts">[]
+) {
   const name = args.name.trim()
   if (!name || name.length > MAX_NAME_LENGTH) {
     throw new ConvexError(
       `Account name must be 1 to ${MAX_NAME_LENGTH} characters`
     )
   }
-  const last4 = args.last4?.trim() || undefined
-  if (last4 && !LAST4_PATTERN.test(last4)) {
-    throw new ConvexError("Last 4 must be 4 digits")
+  const last4 = hasLast4(args.kind) ? args.last4?.trim() : undefined
+  if (hasLast4(args.kind) && !(last4 && LAST4_PATTERN.test(last4))) {
+    throw new ConvexError(
+      "A card or bank account needs the last 4 digits of its number"
+    )
   }
   /* Two cards can share a name, such as two Visa cards, so the last 4 digits are part of the key */
   const isTaken = otherAccounts.some(
@@ -54,7 +84,30 @@ function cleanAccount(args: AccountArgs, otherAccounts: Doc<"accounts">[]) {
   if (isTaken) {
     throw new ConvexError(`You already have an account named ${name}`)
   }
-  return { name, kind: args.kind, last4 }
+
+  const { kind } = args
+  const issuer = resolveOption(
+    args.issuer,
+    current?.issuer,
+    (value) => (getIssuersForKind(kind) as readonly string[]).includes(value),
+    (value) => `Issuer ${value} does not fit a ${kind} account`
+  )
+  const network = resolveOption(
+    args.network,
+    current?.network,
+    (value) => hasNetwork(kind) && isPaymentNetwork(value),
+    (value) => `Network ${value} does not fit a ${kind} account`
+  )
+  /* otherAccounts holds only accounts of this user, so a match also checks the owner */
+  const fundingAccountId = resolveOption(
+    args.fundingAccountId,
+    current?.fundingAccountId,
+    (id) =>
+      kind === "wallet" &&
+      otherAccounts.some((a) => a._id === id && canFundWallet(a.kind)),
+    () => "A wallet can only charge another card or bank account"
+  )
+  return { name, kind, last4, issuer, network, fundingAccountId }
 }
 
 export async function listAccounts(ctx: QueryCtx, userId: Id<"users">) {
@@ -74,7 +127,7 @@ export async function createAccount(
     throw new ConvexError(`You can have up to ${MAX_ACCOUNTS} accounts`)
   }
   return await ctx.db.insert("accounts", {
-    ...cleanAccount(args, accounts),
+    ...cleanAccount(args, undefined, accounts),
     userId,
   })
 }
@@ -85,11 +138,27 @@ export async function updateAccount(
   id: Id<"accounts">,
   args: AccountArgs
 ) {
-  await getOwnAccount(ctx, userId, id)
+  const current = await getOwnAccount(ctx, userId, id)
   const otherAccounts = (await listAccounts(ctx, userId)).filter(
     (a) => a._id !== id
   )
-  await ctx.db.patch(id, cleanAccount(args, otherAccounts))
+  await ctx.db.patch(id, cleanAccount(args, current, otherAccounts))
+  if (!canFundWallet(args.kind)) {
+    await unlinkWallets(ctx, otherAccounts, id)
+  }
+}
+
+/* Wallets keep no link to an account that cannot fund them */
+async function unlinkWallets(
+  ctx: MutationCtx,
+  accounts: Doc<"accounts">[],
+  fundingAccountId: Id<"accounts">
+) {
+  for (const wallet of accounts) {
+    if (wallet.fundingAccountId === fundingAccountId) {
+      await ctx.db.patch(wallet._id, { fundingAccountId: undefined })
+    }
+  }
 }
 
 /* The transactions stay. They point to moveTo, or to no account without it. */
@@ -126,6 +195,7 @@ export async function deleteAccount(
     const toAccountId = row.accountId === moveTo ? undefined : moveTo
     await ctx.db.patch(row._id, { toAccountId })
   }
+  await unlinkWallets(ctx, await listAccounts(ctx, userId), id)
   await ctx.db.delete(id)
 }
 

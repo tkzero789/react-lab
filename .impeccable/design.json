@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T13:30:00Z",
+  "title": "Design System: React Lab",
+  "extensions": {
+    "colorMeta": {
+      "brand": { "role": "primary", "displayName": "Onyx Brand", "canonical": "oklch(0 0 0)", "tonalRamp": ["oklch(0 0 0)", "oklch(0.145 0 0)", "oklch(0.205 0 0)", "oklch(0.269 0 0)", "oklch(0.371 0 0)", "oklch(0.556 0 0)", "oklch(0.87 0 0)", "oklch(1 0 0)"] },
+      "background": { "role": "neutral", "displayName": "Pearl Background", "canonical": "oklch(1 0 0)", "tonalRamp": ["oklch(0.145 0 0)", "oklch(0.205 0 0)", "oklch(0.269 0 0)", "oklch(0.371 0 0)", "oklch(0.439 0 0)", "oklch(0.708 0 0)", "oklch(0.922 0 0)", "oklch(0.985 0 0)"] },
+      "foreground": { "role": "neutral", "displayName": "Granite Ink", "canonical": "oklch(0.145 0 0)", "tonalRamp": ["oklch(0.145 0 0)", "oklch(0.205 0 0)", "oklch(0.269 0 0)", "oklch(0.371 0 0)", "oklch(0.439 0 0)", "oklch(0.708 0 0)", "oklch(0.922 0 0)", "oklch(0.985 0 0)"] },
+      "card": { "role": "neutral", "displayName": "Paper Card", "canonical": "oklch(0.985 0 0)" },
+      "muted": { "role": "neutral", "displayName": "Soft Granite", "canonical": "oklch(0.922 0 0)" },
+      "muted-foreground": { "role": "neutral", "displayName": "Pencil Gray", "canonical": "oklch(0.439 0 0)" },
+      "border": { "role": "neutral", "displayName": "Hairline", "canonical": "oklch(0.922 0 0)" },
+      "input": { "role": "neutral", "displayName": "Field Gray", "canonical": "oklch(0.922 0 0)" },
+      "destructive": { "role": "secondary", "displayName": "Ruby", "canonical": "oklch(0.577 0.245 27.325)", "tonalRamp": ["oklch(0.258 0.092 26.042)", "oklch(0.444 0.177 26.899)", "oklch(0.505 0.213 27.518)", "oklch(0.577 0.245 27.325)", "oklch(0.637 0.237 25.331)", "oklch(0.808 0.114 19.571)", "oklch(0.885 0.062 18.334)", "oklch(0.971 0.013 17.38)"] },
+      "success": { "role": "secondary", "displayName": "Jade", "canonical": "oklch(0.527 0.154 150.069)", "tonalRamp": ["oklch(0.266 0.065 152.934)", "oklch(0.448 0.119 151.328)", "oklch(0.527 0.154 150.069)", "oklch(0.627 0.194 149.214)", "oklch(0.723 0.219 149.579)", "oklch(0.871 0.15 154.449)", "oklch(0.925 0.084 155.995)", "oklch(0.982 0.018 155.826)"] },
+      "warning": { "role": "secondary", "displayName": "Topaz", "canonical": "oklch(0.555 0.163 48.998)", "tonalRamp": ["oklch(0.279 0.077 45.635)", "oklch(0.473 0.137 46.201)", "oklch(0.555 0.163 48.998)", "oklch(0.666 0.179 58.318)", "oklch(0.769 0.188 70.08)", "oklch(0.879 0.169 91.605)", "oklch(0.924 0.12 95.746)", "oklch(0.987 0.022 95.277)"] },
+      "info": { "role": "secondary", "displayName": "Sapphire", "canonical": "oklch(0.546 0.245 262.881)", "tonalRamp": ["oklch(0.282 0.091 267.935)", "oklch(0.424 0.199 265.638)", "oklch(0.488 0.243 264.376)", "oklch(0.546 0.245 262.881)", "oklch(0.623 0.214 259.815)", "oklch(0.809 0.105 251.813)", "oklch(0.882 0.059 254.128)", "oklch(0.97 0.014 254.604)"] },
+      "trip-route": { "role": "tertiary", "displayName": "Trip Route Sapphire", "canonical": "oklch(0.546 0.245 262.881)" },
+      "trip-stay": { "role": "tertiary", "displayName": "Trip Stay Quartz", "canonical": "oklch(0.592 0.249 0.584)", "tonalRamp": ["oklch(0.284 0.109 3.907)", "oklch(0.459 0.187 3.815)", "oklch(0.525 0.223 3.958)", "oklch(0.592 0.249 0.584)", "oklch(0.656 0.241 354.308)", "oklch(0.823 0.12 346.018)", "oklch(0.899 0.061 343.231)", "oklch(0.971 0.014 343.198)"] }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "The page title, h1." },
+      "title": { "displayName": "Title", "purpose": "A section or panel title, h2." },
+      "subtitle": { "displayName": "Subtitle", "purpose": "A group title, h3." },
+      "body": { "displayName": "Body", "purpose": "List rows, form fields, buttons, and most text." },
+      "label": { "displayName": "Label", "purpose": "Badges, meta text, and small labels." }
+    },
+    "shadows": [
+      { "name": "shadow-sm", "value": "0 1px 3px 0px oklch(0 0 0 / 0.1), 0 1px 2px -1px oklch(0 0 0 / 0.1)", "purpose": "The active tab." },
+      { "name": "shadow-md", "value": "0 1px 3px 0px oklch(0 0 0 / 0.1), 0 2px 4px -1px oklch(0 0 0 / 0.1)", "purpose": "Popovers, menus, and other floating panels, with the overlay-ring." },
+      { "name": "shadow-lg", "value": "0 1px 3px 0px oklch(0 0 0 / 0.1), 0 4px 6px -1px oklch(0 0 0 / 0.1)", "purpose": "Dialogs." }
+    ],
+    "motion": [
+      { "name": "scale-pressed", "value": "scale(0.98)", "purpose": "The press scale of the pressable utility." },
+      { "name": "fade-in", "value": "150ms ease-in-out", "purpose": "Content that appears after a load." }
+    ],
+    "breakpoints": [
+      { "name": "md", "value": "768px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main action on a screen.",
+      "html": "<button class=\"ds-btn-primary\">Add transaction</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 12px; background: var(--brand); color: var(--brand-foreground); font: 500 0.875rem/1.429 Roboto, ui-sans-serif, system-ui, sans-serif; cursor: pointer; transition: background 0.15s, transform 0.15s; } .ds-btn-primary:hover { background: var(--button-default-hover); } .ds-btn-primary:active { background: var(--button-default-hover); transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px var(--focus-ring); }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "A quiet action in a toolbar, a row, or a panel header.",
+      "html": "<button class=\"ds-btn-ghost\">Edit</button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--foreground); font: 500 0.875rem/1.429 Roboto, ui-sans-serif, system-ui, sans-serif; cursor: pointer; transition: background 0.15s, transform 0.15s; } .ds-btn-ghost:hover { background: var(--button-ghost-hover); } .ds-btn-ghost:active { background: var(--button-ghost-hover); transform: scale(0.98); } .ds-btn-ghost:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px var(--focus-ring); }"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "A delete or remove action, usually inside an alert dialog.",
+      "html": "<button class=\"ds-btn-destructive\">Delete</button>",
+      "css": ".ds-btn-destructive { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 10px; border: 1px solid transparent; border-radius: 12px; background: var(--destructive-muted); color: var(--destructive-muted-foreground); font: 500 0.875rem/1.429 Roboto, ui-sans-serif, system-ui, sans-serif; cursor: pointer; transition: background 0.15s, transform 0.15s; } .ds-btn-destructive:hover { background: var(--button-destructive-hover); } .ds-btn-destructive:active { background: var(--button-destructive-hover); transform: scale(0.98); } .ds-btn-destructive:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px var(--focus-ring); }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "A filled field with no border.",
+      "html": "<input class=\"ds-input\" placeholder=\"Merchant\" />",
+      "css": ".ds-input { display: flex; width: 100%; height: 32px; padding: 4px 12px; border: none; border-radius: 12px; background: var(--input); color: var(--foreground); font: 400 0.875rem/1.429 Roboto, ui-sans-serif, system-ui, sans-serif; transition: box-shadow 0.15s; } .ds-input::placeholder { color: var(--muted-foreground); } .ds-input:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--ring); }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "A flat container one step off the page.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Groceries</div><div class=\"ds-card-body\">$412 of $600 this month</div></div>",
+      "css": ".ds-card { padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--card-foreground); font-family: Roboto, ui-sans-serif, system-ui, sans-serif; } .ds-card-title { font-size: 1.125rem; font-weight: 600; line-height: 1.556; } .ds-card-body { font-size: 0.875rem; line-height: 1.429; color: var(--muted-foreground); }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "A small status mark with a muted fill.",
+      "html": "<span class=\"ds-badge\">Paid</span>",
+      "css": ".ds-badge { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 4px; background: var(--success-muted); color: var(--success-muted-foreground); font: 500 0.75rem/1 Roboto, ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.025em; white-space: nowrap; }"
+    },
+    {
+      "name": "Tabs",
+      "kind": "nav",
+      "refersTo": "tabs-list",
+      "description": "A pill tab list. The active tab gets a fill and a soft shadow.",
+      "html": "<div class=\"ds-tabs\"><button class=\"ds-tab ds-tab-active\">Transactions</button><button class=\"ds-tab\">Budgets</button><button class=\"ds-tab\">Accounts</button></div>",
+      "css": ".ds-tabs { display: inline-flex; align-items: center; height: 32px; padding: 3px; border-radius: 9999px; background: var(--muted); } .ds-tab { display: inline-flex; align-items: center; justify-content: center; height: 100%; padding: 2px 12px; border: 1px solid transparent; border-radius: 9999px; background: transparent; color: var(--muted-foreground); font: 500 0.875rem/1.429 Roboto, ui-sans-serif, system-ui, sans-serif; cursor: pointer; transition: color 0.15s, transform 0.15s; } .ds-tab:hover { color: var(--foreground); } .ds-tab:active { color: var(--foreground); transform: scale(0.98); } .ds-tab:focus-visible { outline: 1px solid var(--ring); box-shadow: 0 0 0 3px var(--focus-ring); } .ds-tab-active { background: var(--background); color: var(--foreground); box-shadow: 0 1px 3px 0px oklch(0 0 0 / 0.1), 0 1px 2px -1px oklch(0 0 0 / 0.1); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Monochrome Desk",
+    "overview": "React Lab looks like a clean desk: black, white, and gray are the identity. The interface is a quiet surface for the owner's own data, so structure is gray and the brand is plain black on white (white on black in dark mode). Color appears only when it carries meaning: a status, a tint that the user chose, or an accent that one app defines for its own data, such as the trip route and the trip stays.\n\nThe density is desktop density. The owner uses these apps many times a day with a mouse, a keyboard, and a wide window, so screens are compact, controls are 32px tall, and body text is 14px. Desktop sets the layout, the density, and the interaction model. Smaller windows must work, but they do not set the design.\n\nShapes are soft but not playful: 12px corners on surfaces and controls, full pills for tabs and switches, and a small press scale that gives every pressable element a physical response.",
+    "keyCharacteristics": [
+      "Monochrome structure, with color reserved for meaning",
+      "Compact desktop density with 32px controls and 14px body text",
+      "Light and dark themes with the same tokens",
+      "Soft 12px corners on surfaces and controls",
+      "Flat surfaces, with thin rings and soft shadows on overlays only",
+      "Every main task works from the keyboard"
+    ],
+    "rules": [
+      { "name": "The Token-Only Rule", "body": "Use only defined color tokens for every color utility (bg-, text-, border-, ring-, outline-, fill-, stroke-, divide-, shadow-). Examples: bg-muted, bg-button-ghost-hover, text-muted-foreground, or bg-(--token) for a CSS variable.", "section": "colors" },
+      { "name": "The No-Modifier Rule", "body": "Do not use an opacity modifier on a color, such as bg-muted/30 or ring-ring/50. Do not use arbitrary color values, such as bg-[#f4f4f5] or bg-[oklch(...)].", "section": "colors" },
+      { "name": "The New-Shade Rule", "body": "Add a token when you need a new shade. Define it with color-mix, for light and dark, and map it in @theme inline. See --button-ghost-hover.", "section": "colors" },
+      { "name": "The Whole-Fade Rule", "body": "Use opacity-* on an element only when the whole element must fade. It also fades the text and the children.", "section": "colors" },
+      { "name": "The Meaningful-Color Rule", "body": "Color carries meaning: a status, a user tint, or an app accent for that app's data. Do not add color for decoration.", "section": "colors" },
+      { "name": "The Flat-At-Rest Rule", "body": "Surfaces on the page do not cast shadows. Only an element that floats above the page, such as an overlay or the active tab, gets one.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use a defined color token for every color, and add a new token with color-mix for light and dark when you need a new shade.",
+      "Do use rounded-md (12px) for surfaces and controls, and pick other radii only from the scale in Shapes.",
+      "Do pair every hover: color with the same active: color, and add pressable to pressable elements.",
+      "Do design the desktop layout first, then make sure narrow windows fit, scroll, and stay usable.",
+      "Do keep one overlay per flow and show its steps inside it."
+    ],
+    "donts": [
+      "Don't use an opacity modifier on a color (bg-muted/30) or an arbitrary color value (bg-[#f4f4f5]).",
+      "Don't use rounded-lg, bare rounded, or an arbitrary radius such as rounded-[10px].",
+      "Don't add color for decoration. Color is for status, user tints, and app accents.",
+      "Don't build a mobile-only component tree or swap an overlay for a Drawer on mobile.",
+      "Don't hide an action behind hover only."
+    ]
+  }
+}

@@ -29,6 +29,12 @@ export const accountKindInput = v.union(
   v.literal("wallet")
 )
 
+/* A debit card is not an account. Its transactions use the bank account that it draws from. */
+export const debitCardInput = v.object({
+  last4: v.string(),
+  network: v.optional(v.string()),
+})
+
 const transactionFields = {
   amountCents: v.number(),
   date: v.string(),
@@ -280,6 +286,8 @@ export default defineSchema({
     /* Strings, not literal unions, so that a removed option does not make old documents invalid. The writes check the lists in types. */
     issuer: v.optional(v.string()),
     network: v.optional(v.string()),
+    /* Only a bank account has debit cards. The user adds them so that a card number is easy to look up. */
+    debitCards: v.optional(v.array(debitCardInput)),
     /* The card or bank account that a wallet charges. The user sets it. The app does not check it with the provider. */
     fundingAccountId: v.optional(v.id("accounts")),
   }).index("by_user", ["userId"]),

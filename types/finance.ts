@@ -14,6 +14,8 @@ export const MAX_EXTERNAL_ID_LENGTH = 200
 
 export const LAST4_PATTERN = /^\d{4}$/
 
+export const MAX_DEBIT_CARDS = 5
+
 export const BANK_ISSUERS = [
   "chase",
   "bank-of-america",
@@ -67,6 +69,11 @@ export function hasNetwork(kind: string) {
 /* A wallet such as PayPal charges a linked card or bank account. PayPal accepts credit cards too. */
 export function canFundWallet(kind: string) {
   return kind === "credit" || kind === "debit" || kind === "bank"
+}
+
+/* A debit card draws from a bank account and holds no money, so the bank account lists it */
+export function hasDebitCards(kind: string) {
+  return kind === "bank"
 }
 
 /* Cash and a wallet have no card or account number */

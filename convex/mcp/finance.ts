@@ -250,6 +250,7 @@ export const listAccounts = internalQuery({
       last4: account.last4 ?? null,
       issuer: account.issuer ?? null,
       network: account.network ?? null,
+      debitCards: account.debitCards ?? [],
       fundingAccountId: account.fundingAccountId ?? null,
     }))
   },
@@ -271,6 +272,7 @@ export const updateAccountFields = internalMutation({
     last4: v.optional(v.union(v.string(), v.null())),
     issuer: accountFields.issuer,
     network: accountFields.network,
+    debitCards: accountFields.debitCards,
     fundingAccountId: accountFields.fundingAccountId,
   },
   handler: async (ctx, { userId, id, name, kind, last4, ...options }) => {

@@ -1,7 +1,8 @@
 "use client"
 
-/* Form for an account name, kind, bank, card network, wallet funding, and the last 4 digits */
+/* Form for an account name, kind, bank, card network, wallet funding, debit cards, and the last 4 digits */
 
+import { PlusIcon, XIcon } from "lucide-react"
 import React from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,12 +11,14 @@ import type { Id } from "@/convex/_generated/dataModel"
 import {
   canFundWallet,
   getIssuersForKind,
+  hasDebitCards,
   hasLast4,
   hasNetwork,
   isAccountIssuer,
   isPaymentNetwork,
   ISSUER_LABELS,
   LAST4_PATTERN,
+  MAX_DEBIT_CARDS,
   MAX_NAME_LENGTH,
   NETWORK_LABELS,
   PAYMENT_NETWORKS,
@@ -45,7 +48,15 @@ export type AccountFormValues = {
   last4?: string
   issuer: AccountIssuer | null
   network: PaymentNetwork | null
+  debitCards: { last4: string; network?: PaymentNetwork }[]
   fundingAccountId: Id<"accounts"> | null
+}
+
+/* The key keeps each row and its focus in place when a row above it is removed */
+type DebitCardRow = {
+  key: number
+  last4: string
+  network: PaymentNetwork | null
 }
 
 type Props = {
@@ -84,6 +95,18 @@ export default function AccountForm({
   const [fundingKey, setFundingKey] = React.useState<AccountKey>(
     account?.fundingAccountId ?? NO_ACCOUNT
   )
+  /* The saved rows use their index as the key, so new keys start after them */
+  const nextCardKey = React.useRef(account?.debitCards?.length ?? 0)
+  const [debitCards, setDebitCards] = React.useState<DebitCardRow[]>(() =>
+    (account?.debitCards ?? []).map((card, index) => ({
+      key: index,
+      last4: card.last4,
+      network:
+        card.network && isPaymentNetwork(card.network) ? card.network : null,
+    }))
+  )
+  /* Only a row that the user adds takes focus, not the saved rows when the form opens */
+  const [addedCardKey, setAddedCardKey] = React.useState<number | null>(null)
   const [isSubmitted, setIsSubmitted] = React.useState(false)
 
   /* Derive the values from the kind, so a kind change does not erase the choice of the user */
@@ -101,6 +124,27 @@ export default function AccountForm({
   const isNameInvalid = isSubmitted && !name.trim()
   const isLast4Invalid =
     isSubmitted && hasLast4(kind) && !LAST4_PATTERN.test(last4.trim())
+  const shownCards = hasDebitCards(kind) ? debitCards : []
+  const cardDigits = shownCards.map((card) => card.last4.trim())
+  const isCardInvalid = (index: number) =>
+    !LAST4_PATTERN.test(cardDigits[index]) ||
+    cardDigits.indexOf(cardDigits[index]) !== index
+
+  function updateCard(key: number, patch: Partial<DebitCardRow>) {
+    setDebitCards((cards) =>
+      cards.map((card) => (card.key === key ? { ...card, ...patch } : card))
+    )
+  }
+
+  function addCard() {
+    const key = nextCardKey.current++
+    setDebitCards((cards) => [...cards, { key, last4: "", network: null }])
+    setAddedCardKey(key)
+  }
+
+  function removeCard(key: number) {
+    setDebitCards((cards) => cards.filter((card) => card.key !== key))
+  }
 
   const kindItems: SelectOption<AccountKind>[] = ACCOUNT_KINDS.map((value) => ({
     value,
@@ -137,12 +181,17 @@ export default function AccountForm({
     const digits = last4.trim()
     if (!name.trim()) return
     if (hasLast4(kind) && !LAST4_PATTERN.test(digits)) return
+    if (shownCards.some((_, index) => isCardInvalid(index))) return
     onSubmit({
       name: name.trim(),
       kind,
       last4: hasLast4(kind) ? digits : undefined,
       issuer: shownIssuer,
       network: shownNetwork,
+      debitCards: shownCards.map((card, index) => ({
+        last4: cardDigits[index],
+        ...(card.network && { network: card.network }),
+      })),
       fundingAccountId: shownFunding === NO_ACCOUNT ? null : shownFunding,
     })
   }
@@ -237,6 +286,77 @@ export default function AccountForm({
             {isLast4Invalid && (
               <p className="text-xs text-destructive">Enter 4 digits.</p>
             )}
+          </div>
+        )}
+
+        {hasDebitCards(kind) && (
+          <div className="flex flex-col gap-2">
+            <span className={labelClass}>Debit cards</span>
+            {shownCards.map((card, index) => {
+              const showError = isSubmitted && isCardInvalid(index)
+              return (
+                <div key={card.key} className="flex flex-col gap-1">
+                  <div className="flex items-center gap-2">
+                    <Input
+                      aria-label={`Debit card ${index + 1}, last 4 digits`}
+                      inputMode="numeric"
+                      placeholder="Last 4"
+                      maxLength={4}
+                      className="w-24 shrink-0"
+                      autoFocus={card.key === addedCardKey}
+                      value={card.last4}
+                      onChange={(e) =>
+                        updateCard(card.key, { last4: e.target.value })
+                      }
+                      aria-invalid={showError}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <ItemSelect
+                        label={`Debit card ${index + 1}, network`}
+                        items={networkItems}
+                        value={card.network ?? NONE}
+                        onValueChange={(next) =>
+                          updateCard(card.key, {
+                            network: next === NONE ? null : next,
+                          })
+                        }
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Remove debit card ${index + 1}`}
+                      onClick={() => removeCard(card.key)}
+                    >
+                      <XIcon />
+                    </Button>
+                  </div>
+                  {showError && (
+                    <p className="text-xs text-destructive">
+                      {LAST4_PATTERN.test(cardDigits[index])
+                        ? "This card is already in the list."
+                        : "Enter 4 digits."}
+                    </p>
+                  )}
+                </div>
+              )
+            })}
+            {shownCards.length < MAX_DEBIT_CARDS && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="self-start"
+                onClick={addCard}
+              >
+                <PlusIcon data-icon="inline-start" />
+                Add Debit Card
+              </Button>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Optional. Record the spend of these cards on this account.
+            </p>
           </div>
         )}
       </div>

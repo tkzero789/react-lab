@@ -69,6 +69,12 @@ export default function AccountsView({ accounts, transactions }: Props) {
     return funding ? ` · Paid from ${formatAccount(funding)}` : null
   }
 
+  function getDebitCardsLabel(account: Account) {
+    const cards = account.debitCards ?? []
+    if (cards.length === 0) return null
+    return ` · Debit ${cards.map((card) => `••${card.last4}`).join(", ")}`
+  }
+
   return (
     <section aria-label="Accounts" className="flex flex-col gap-3">
       <div className="rounded-md border">
@@ -103,6 +109,7 @@ export default function AccountsView({ accounts, transactions }: Props) {
                       <span className="truncate text-xs text-muted-foreground">
                         {ACCOUNT_KIND_LABELS[account.kind]}
                         {getFundingLabel(account)}
+                        {getDebitCardsLabel(account)}
                       </span>
                     </div>
                   </div>

@@ -9,6 +9,7 @@ import {
   ACCOUNT_ISSUERS,
   BUDGET_ICONS,
   LAST4_PATTERN,
+  MAX_DEBIT_CARDS,
   MAX_EXTERNAL_ID_LENGTH,
   MAX_MERCHANT_LENGTH,
   MAX_NAME_LENGTH,
@@ -35,12 +36,12 @@ A transaction has a type:
 - refund: money back for an expense. It subtracts from the spend of its budget.
 - income: money in, such as a salary.
 - transfer: money between two accounts of the user, such as a credit card payment. It is not spend or income.
-An account is a card, a bank account, cash, or a wallet such as PayPal. accountId is the account that pays, gets the money, or sends the transfer. Leave it out when the source does not show the account.
+An account is a card, a bank account, cash, or a wallet such as PayPal. A debit card of a bank account is in the debitCards of that account: use the bank account for its transactions. accountId is the account that pays, gets the money, or sends the transfer. Leave it out when the source does not show the account.
 merchant is the shop or payer only, such as "Amazon.com". Put order details, such as an order number, in the note.
 links holds source links, such as the receipt email. A list field, such as links, replaces the whole list.
 ${
   access === "write"
-    ? `Call list_budgets and list_accounts to get IDs before you add transactions. Create an account when the user names a card that is not in the list. A new card or bank account needs its last 4 digits: when the source does not show them, ask the user, or leave accountId out.
+    ? `Call list_budgets and list_accounts to get IDs before you add transactions. Create an account when the user names a card that is not in the list and is not a debit card of a listed bank account. A new card or bank account needs its last 4 digits: when the source does not show them, ask the user, or leave accountId out.
 When you import from a source such as email, send externalId with the message ID. The tool skips a transaction with an externalId that it added before, so an import can run again.`
     : "This connection can only read finance data."
 }`
@@ -100,6 +101,20 @@ const last4 = z
   .regex(LAST4_PATTERN)
   .describe(
     "Last 4 digits of the card or account number. A credit card, debit card, or bank account needs them. Cash and a wallet have none."
+  )
+const debitCards = z
+  .array(
+    z.object({
+      last4: z
+        .string()
+        .regex(LAST4_PATTERN)
+        .describe("Last 4 digits of the card number"),
+      network: paymentNetwork.optional(),
+    })
+  )
+  .max(MAX_DEBIT_CARDS)
+  .describe(
+    "Only for a bank account: the debit cards that draw from it. Replaces the whole list. Send the existing cards too, or the app removes them."
   )
 const transactionId = z
   .string()
@@ -216,7 +231,7 @@ export function registerFinanceTools(
     "list_accounts",
     {
       description:
-        "List the user's cards, bank accounts, cash, and wallets, with the last 4 digits, the bank, and the card network",
+        "List the user's cards, bank accounts, cash, and wallets, with the last 4 digits, the bank, the card network, and the debit cards of each bank account",
       annotations: readOnly,
     },
     async () =>
@@ -407,6 +422,7 @@ export function registerFinanceTools(
         last4: last4.optional(),
         issuer: accountIssuer.optional(),
         network: paymentNetwork.optional(),
+        debitCards: debitCards.optional(),
         fundingAccountId: fundingAccountId.optional(),
       },
       annotations: additive,
@@ -443,6 +459,12 @@ export function registerFinanceTools(
           .nullable()
           .optional()
           .describe("The card network. Null removes it."),
+        debitCards: debitCards
+          .nullable()
+          .optional()
+          .describe(
+            "Only for a bank account: the debit cards that draw from it. Replaces the whole list. Null removes all of them."
+          ),
         fundingAccountId: fundingAccountId
           .nullable()
           .optional()

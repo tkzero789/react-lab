@@ -1,6 +1,6 @@
 /* Cards, bank accounts, cash, and wallets that finance transactions move money through */
 
-import { ConvexError, v, type ObjectType } from "convex/values"
+import { ConvexError, v, type Infer, type ObjectType } from "convex/values"
 import type { Doc, Id } from "./_generated/dataModel"
 import {
   mutation,
@@ -8,16 +8,18 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server"
-import { accountKindInput } from "./schema"
+import { accountKindInput, debitCardInput } from "./schema"
 import { getCurrentUserId } from "./users"
 import {
   canFundWallet,
   getIssuersForKind,
+  hasDebitCards,
   hasLast4,
   hasNetwork,
   isPaymentNetwork,
   LAST4_PATTERN,
   MAX_ACCOUNTS,
+  MAX_DEBIT_CARDS,
   MAX_NAME_LENGTH,
 } from "../types/finance"
 
@@ -28,10 +30,12 @@ export const accountFields = {
   /* Null removes the value. Leave it out to keep the stored value, so that a client without the field does not clear it. */
   issuer: v.optional(v.union(v.string(), v.null())),
   network: v.optional(v.union(v.string(), v.null())),
+  debitCards: v.optional(v.union(v.array(debitCardInput), v.null())),
   fundingAccountId: v.optional(v.union(v.id("accounts"), v.null())),
 }
 
 type AccountArgs = ObjectType<typeof accountFields>
+type DebitCard = Infer<typeof debitCardInput>
 
 export async function getOwnAccount(
   ctx: QueryCtx,
@@ -58,6 +62,40 @@ function resolveOption<T extends string>(
     return sent
   }
   return stored !== undefined && isAllowed(stored) ? stored : undefined
+}
+
+/* An empty list is stored as no list. Stored cards drop when the account is no longer a bank account. */
+function cleanDebitCards(
+  kind: string,
+  sent: DebitCard[] | null | undefined,
+  stored: DebitCard[] | undefined
+) {
+  if (sent === undefined) return hasDebitCards(kind) ? stored : undefined
+  if (sent === null || sent.length === 0) return undefined
+  if (!hasDebitCards(kind)) {
+    throw new ConvexError("Only a bank account can have debit cards")
+  }
+  if (sent.length > MAX_DEBIT_CARDS) {
+    throw new ConvexError(
+      `A bank account can have up to ${MAX_DEBIT_CARDS} debit cards`
+    )
+  }
+  const cards = sent.map(({ last4, network }) => {
+    const digits = last4.trim()
+    if (!LAST4_PATTERN.test(digits)) {
+      throw new ConvexError(
+        "A debit card needs the last 4 digits of its number"
+      )
+    }
+    if (network !== undefined && !isPaymentNetwork(network)) {
+      throw new ConvexError(`Network ${network} is not a card network`)
+    }
+    return { last4: digits, ...(network && { network }) }
+  })
+  if (new Set(cards.map((card) => card.last4)).size < cards.length) {
+    throw new ConvexError("Two debit cards have the same last 4 digits")
+  }
+  return cards
 }
 
 function cleanAccount(
@@ -107,7 +145,8 @@ function cleanAccount(
       otherAccounts.some((a) => a._id === id && canFundWallet(a.kind)),
     () => "A wallet can only charge another card or bank account"
   )
-  return { name, kind, last4, issuer, network, fundingAccountId }
+  const debitCards = cleanDebitCards(kind, args.debitCards, current?.debitCards)
+  return { name, kind, last4, issuer, network, debitCards, fundingAccountId }
 }
 
 export async function listAccounts(ctx: QueryCtx, userId: Id<"users">) {

@@ -5,6 +5,8 @@
 import React from "react"
 import { useMutation } from "convex/react"
 import { Plus } from "lucide-react"
+import AttachmentField from "@/components/attachments/attachment-field"
+import { useDraftAttachments } from "@/components/attachments/use-draft-attachments"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -26,29 +28,18 @@ type Props = {
 }
 
 export default function AddTransaction({ budgets, accounts }: Props) {
-  const addTransaction = useMutation(api.transactions.add)
   const [open, setOpen] = React.useState(false)
   const [addAnother, setAddAnother] = React.useState(false)
   /* A new key mounts a fresh form, so the next entry starts empty */
   const [formKey, setFormKey] = React.useState(0)
-  const [isPending, startTransition] = React.useTransition()
 
-  function handleAdd(transaction: TransactionInput) {
-    startTransition(async () => {
-      try {
-        await addTransaction({ transaction })
-        if (addAnother) {
-          toast.success("Transaction added")
-          setFormKey((key) => key + 1)
-        } else {
-          setOpen(false)
-        }
-      } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Could not add transaction"
-        )
-      }
-    })
+  function handleAdded() {
+    if (addAnother) {
+      toast.success("Transaction added")
+      setFormKey((key) => key + 1)
+    } else {
+      setOpen(false)
+    }
   }
 
   return (
@@ -72,13 +63,11 @@ export default function AddTransaction({ budgets, accounts }: Props) {
           <DialogTitle>Add Transaction</DialogTitle>
         </DialogHeader>
         <DialogBody className="flex flex-1 flex-col p-0">
-          <TransactionForm
+          <AddTransactionForm
             key={formKey}
             budgets={budgets}
             accounts={accounts}
-            onSubmit={handleAdd}
-            submitLabel="Add Transaction"
-            isPending={isPending}
+            onAdded={handleAdded}
             footerStart={
               <label className="flex items-center gap-2 text-sm">
                 <Checkbox
@@ -92,5 +81,45 @@ export default function AddTransaction({ budgets, accounts }: Props) {
         </DialogBody>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/* The drafts live here, so the form key resets them and the unmount frees their previews */
+function AddTransactionForm({
+  budgets,
+  accounts,
+  onAdded,
+  footerStart,
+}: Props & { onAdded: () => void; footerStart: React.ReactNode }) {
+  const addTransaction = useMutation(api.transactions.add)
+  const drafts = useDraftAttachments()
+  const [isPending, startTransition] = React.useTransition()
+
+  function handleAdd(transaction: TransactionInput) {
+    startTransition(async () => {
+      try {
+        const attachments = await drafts.upload()
+        await addTransaction({ transaction, attachments })
+        onAdded()
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : "Could not add transaction"
+        )
+      }
+    })
+  }
+
+  return (
+    <TransactionForm
+      budgets={budgets}
+      accounts={accounts}
+      onSubmit={handleAdd}
+      submitLabel="Add Transaction"
+      isPending={isPending}
+      footerStart={footerStart}
+      attachments={
+        <AttachmentField drafts={drafts} allowLinks disabled={isPending} />
+      }
+    />
   )
 }

@@ -1,10 +1,9 @@
 "use client"
 
-/* Edit and delete menu for a budget card */
+/* Side panel that edits one budget, or deletes it and moves its transactions. Each change saves at once, so the panel has no Save button. */
 
 import React from "react"
 import { useMutation, useQuery } from "convex/react"
-import { EllipsisIcon } from "lucide-react"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -16,20 +15,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
   Select,
   SelectContent,
   SelectGroup,
@@ -40,27 +25,27 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { api } from "@/convex/_generated/api"
 import { toast } from "@/lib/toast"
+import PanelHeader from "../../components/panel-header"
 import { UNASSIGNED, type Budget, type BudgetKey } from "../lib/transactions"
 import BudgetForm, { type BudgetFormValues } from "./budget-form"
 
 type Props = {
   budget: Budget
   budgets: Budget[]
+  onClose: () => void
 }
 
-type View = "edit" | "delete" | null
-
-export default function BudgetActions({ budget, budgets }: Props) {
+export default function BudgetDetails({ budget, budgets, onClose }: Props) {
   const updateBudget = useMutation(api.budgets.update)
   const removeBudget = useMutation(api.budgets.remove)
-  const [view, setView] = React.useState<View>(null)
+  const [isDeleteOpen, setIsDeleteOpen] = React.useState(false)
   const [moveTo, setMoveTo] = React.useState<BudgetKey>(UNASSIGNED)
   const [isPending, startTransition] = React.useTransition()
 
-  /* Count only while the delete dialog is open, so each card does not load all its transactions */
+  /* Count only while the delete dialog is open, so the panel does not load all the transactions of the budget */
   const transactionCount = useQuery(
     api.budgets.transactionCount,
-    view === "delete" ? { id: budget._id } : "skip"
+    isDeleteOpen ? { id: budget._id } : "skip"
   )
 
   const moveItems: { value: BudgetKey; label: string }[] = [
@@ -70,22 +55,15 @@ export default function BudgetActions({ budget, budgets }: Props) {
       .map((b) => ({ value: b._id, label: b.name })),
   ]
 
-  function close() {
-    setView(null)
-    setMoveTo(UNASSIGNED)
-  }
-
-  function handleUpdate(values: BudgetFormValues) {
-    startTransition(async () => {
-      try {
-        await updateBudget({ id: budget._id, ...values })
-        close()
-      } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Could not save budget"
-        )
-      }
-    })
+  async function handleSave(values: BudgetFormValues) {
+    try {
+      await updateBudget({ id: budget._id, ...values })
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not save budget"
+      )
+      throw error
+    }
   }
 
   function handleRemove() {
@@ -95,7 +73,8 @@ export default function BudgetActions({ budget, budgets }: Props) {
           id: budget._id,
           moveTo: moveTo === UNASSIGNED ? undefined : moveTo,
         })
-        close()
+        setIsDeleteOpen(false)
+        onClose()
       } catch (error) {
         toast.error(
           error instanceof Error ? error.message : "Could not delete budget"
@@ -105,46 +84,24 @@ export default function BudgetActions({ budget, budgets }: Props) {
   }
 
   return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button variant="ghost" size="icon-sm" aria-label="Budget actions">
-              <EllipsisIcon />
-            </Button>
-          }
+    <div className="flex min-h-full flex-col">
+      <div className="p-4 pb-0">
+        <PanelHeader
+          title="Budget"
+          deleteLabel="Delete budget"
+          onDelete={() => setIsDeleteOpen(true)}
+          onClose={onClose}
         />
-        <DropdownMenuContent align="end">
-          <DropdownMenuGroup>
-            <DropdownMenuItem onClick={() => setView("edit")}>
-              Edit
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setView("delete")}>
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      </div>
 
-      <Dialog open={view === "edit"} onOpenChange={(open) => !open && close()}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit Budget</DialogTitle>
-          </DialogHeader>
-          <DialogBody className="flex flex-1 flex-col p-0">
-            <BudgetForm
-              budget={budget}
-              onSubmit={handleUpdate}
-              submitLabel="Save Changes"
-              isPending={isPending}
-            />
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
+      <BudgetForm budget={budget} onAutosave={handleSave} />
 
       <AlertDialog
-        open={view === "delete"}
-        onOpenChange={(open) => !open && close()}
+        open={isDeleteOpen}
+        onOpenChange={setIsDeleteOpen}
+        onOpenChangeComplete={(isOpen) => {
+          if (!isOpen) setMoveTo(UNASSIGNED)
+        }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -166,7 +123,7 @@ export default function BudgetActions({ budget, budgets }: Props) {
                 value={moveTo}
                 onValueChange={(value) => value && setMoveTo(value)}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="w-full" aria-label="Move to">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -195,6 +152,6 @@ export default function BudgetActions({ budget, budgets }: Props) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </div>
   )
 }

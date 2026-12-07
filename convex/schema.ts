@@ -73,15 +73,6 @@ export const transferInput = v.object({
   toAccountId: v.optional(v.id("accounts")),
 })
 
-/* The stored fields that the edit form does not send */
-const storedTransactionFields = {
-  userId: v.id("users"),
-  /* An ID from the source, such as a Gmail message ID. An import skips an ID that it added before. */
-  externalId: v.optional(v.string()),
-  /* Legacy links can have no label or an emoji. The backfillTransactionLinks migration changes them. */
-  links: v.optional(v.array(linkInput)),
-}
-
 /* A file in Convex storage, or a link to a file that another site hosts */
 export const fileSourceInput = v.union(
   v.object({ kind: v.literal("upload"), storageId: v.id("_storage") }),
@@ -92,6 +83,17 @@ export const fileSourceInput = v.union(
     contentType: v.optional(v.string()),
   })
 )
+
+/* The stored fields that the edit form does not send */
+const storedTransactionFields = {
+  userId: v.id("users"),
+  /* An ID from the source, such as a Gmail message ID. An import skips an ID that it added before. */
+  externalId: v.optional(v.string()),
+  /* Legacy links can have no label or an emoji. The backfillTransactionLinks migration changes them. */
+  links: v.optional(v.array(linkInput)),
+  /* Receipts and other files. Each change saves at once through setAttachments. */
+  attachments: v.optional(v.array(fileSourceInput)),
+}
 
 export const transportInput = v.union(
   v.literal("walk"),

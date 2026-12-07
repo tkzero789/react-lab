@@ -358,6 +358,25 @@
   --color-popover-foreground: var(--popover-foreground);
 }
 
+/* Table */
+/* The row hover is one step darker than a card and lighter than the muted date rows */
+:root,
+.light {
+  --table-row-hover: var(--granite-100);
+}
+
+.dark {
+  --table-row-hover: color-mix(
+    in oklab,
+    var(--granite-900) 50%,
+    var(--granite-800) 50%
+  );
+}
+
+@theme inline {
+  --color-table-row-hover: var(--table-row-hover);
+}
+
 /* Tint */
 /* An element with data-tint sets the tint of itself and its children. The rules below choose the shades, so each tint only maps its palette. */
 :root,

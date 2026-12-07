@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { api } from "@/convex/_generated/api"
+import { getCommitProps, isSameJson, useDraft } from "@/hooks/use-draft"
 import { MAX_MERCHANT_LENGTH, MAX_NOTE_LENGTH } from "@/types/finance"
 import DatePicker, { type DatePreset } from "../../components/date-picker"
 import LinksField from "../../components/links-field"
@@ -46,11 +47,33 @@ type Props = {
   budgets: Budget[]
   accounts: Account[]
   transaction?: Transaction
-  onSubmit: (input: TransactionInput) => void
-  submitLabel: string
-  isPending?: boolean
-  /* Content on the left of the submit button */
-  footerStart?: React.ReactNode
+  /* An AttachmentField. A new transaction keeps drafts, and a saved one saves each change at once. */
+  attachments?: React.ReactNode
+} & (
+  | {
+      onSubmit: (input: TransactionInput) => void
+      submitLabel: string
+      isPending?: boolean
+      /* Content on the left of the submit button */
+      footerStart?: React.ReactNode
+    }
+  | {
+      /* Saves each valid change, so the form has no submit button. A rejected save resets the draft. */
+      onAutosave: (input: TransactionInput) => Promise<unknown>
+    }
+)
+
+type Draft = {
+  type: TransactionType
+  amount: string
+  /* The local date as yyyy-MM-dd, because toISOString() gives the UTC date */
+  date: string
+  merchant: string
+  budgetKey: BudgetKey
+  accountKey: AccountKey
+  toAccountKey: AccountKey
+  note: string
+  links: Link[]
 }
 
 const labelClass = "text-sm font-medium"
@@ -82,51 +105,89 @@ function fromKey(key: AccountKey) {
   return key === NO_ACCOUNT ? undefined : key
 }
 
-export default function TransactionForm({
-  budgets,
-  accounts,
-  transaction,
-  onSubmit,
-  submitLabel,
-  isPending = false,
-  footerStart,
-}: Props) {
+function toDraft(transaction: Transaction | undefined): Draft {
+  return {
+    type: transaction?.type ?? "expense",
+    amount: transaction ? centsToText(transaction.amountCents) : "",
+    date: transaction?.date ?? format(new Date(), "yyyy-MM-dd"),
+    merchant: transaction?.merchant ?? "",
+    budgetKey:
+      (transaction && isSpending(transaction) && transaction.budgetId) ||
+      UNASSIGNED,
+    accountKey: toKey(transaction?.accountId),
+    toAccountKey: toKey(
+      transaction?.type === "transfer" ? transaction.toAccountId : undefined
+    ),
+    note: transaction?.note ?? "",
+    links: transaction?.links ?? [],
+  }
+}
+
+function isSameAccount(draft: Draft) {
+  return (
+    draft.type === "transfer" &&
+    draft.accountKey !== NO_ACCOUNT &&
+    draft.accountKey === draft.toAccountKey
+  )
+}
+
+/* Null when a field is not valid */
+function toInput(draft: Draft): TransactionInput | null {
+  const amountCents = parseCents(draft.amount)
+  if (amountCents === null || isSameAccount(draft)) return null
+
+  const base = {
+    amountCents,
+    date: draft.date,
+    note: draft.note.trim() || undefined,
+    links: draft.links.map(({ url, label }) => ({ url, label: label ?? "" })),
+    accountId: fromKey(draft.accountKey),
+  }
+  const withMerchant = { ...base, merchant: draft.merchant.trim() || undefined }
+  if (draft.type === "transfer") {
+    return {
+      ...base,
+      type: "transfer",
+      toAccountId: fromKey(draft.toAccountKey),
+    }
+  }
+  if (draft.type === "income") return { ...withMerchant, type: "income" }
+  return {
+    ...withMerchant,
+    type: draft.type,
+    budgetId: draft.budgetKey === UNASSIGNED ? undefined : draft.budgetKey,
+  }
+}
+
+export default function TransactionForm(props: Props) {
+  const { budgets, accounts, transaction, attachments } = props
+  const onAutosave = "onAutosave" in props ? props.onAutosave : undefined
   const id = React.useId()
   const formId = `${id}-form`
 
-  const [type, setType] = React.useState<TransactionType>(
-    transaction?.type ?? "expense"
-  )
-  const [amount, setAmount] = React.useState(
-    transaction ? centsToText(transaction.amountCents) : ""
-  )
-  /* The local date, because toISOString() gives the UTC date */
-  const [date, setDate] = React.useState(() =>
-    transaction ? parseISO(transaction.date) : new Date()
-  )
-  const [merchant, setMerchant] = React.useState(transaction?.merchant ?? "")
-  const [budgetKey, setBudgetKey] = React.useState<BudgetKey>(
-    (transaction && isSpending(transaction) && transaction.budgetId) ||
-      UNASSIGNED
-  )
-  const [accountKey, setAccountKey] = React.useState<AccountKey>(
-    toKey(transaction?.accountId)
-  )
-  const [toAccountKey, setToAccountKey] = React.useState<AccountKey>(
-    toKey(
-      transaction?.type === "transfer" ? transaction.toAccountId : undefined
-    )
-  )
-  const [note, setNote] = React.useState(transaction?.note ?? "")
-  const [links, setLinks] = React.useState<Link[]>(transaction?.links ?? [])
+  const { draft, change, reset } = useDraft(toDraft(transaction))
   const [isSubmitted, setIsSubmitted] = React.useState(false)
 
-  const amountCents = parseCents(amount)
-  const isAmountInvalid = isSubmitted && amountCents === null
-  const isSameAccount =
-    type === "transfer" &&
-    accountKey !== NO_ACCOUNT &&
-    accountKey === toAccountKey
+  const isAmountInvalid = isSubmitted && parseCents(draft.amount) === null
+
+  function save(next: Draft) {
+    if (!onAutosave) return
+    const input = toInput(next)
+    if (!input) {
+      setIsSubmitted(true)
+      return
+    }
+    if (isSameJson(input, toInput(toDraft(transaction)))) return
+    onAutosave(input).catch(reset)
+  }
+
+  /* A choice saves at once. A text field saves on blur. */
+  function update(patch: Partial<Draft>) {
+    change(patch)
+    save({ ...draft, ...patch })
+  }
+
+  const commitProps = onAutosave ? getCommitProps(() => save(draft)) : {}
 
   const budgetItems: SelectOption<BudgetKey>[] = [
     { value: UNASSIGNED, label: "Unassigned" },
@@ -147,28 +208,10 @@ export default function TransactionForm({
 
   function handleSubmit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (!("onSubmit" in props)) return
     setIsSubmitted(true)
-    if (amountCents === null || isSameAccount) return
-
-    const base = {
-      amountCents,
-      date: format(date, "yyyy-MM-dd"),
-      note: note.trim() || undefined,
-      links: links.map(({ url, label }) => ({ url, label: label ?? "" })),
-      accountId: fromKey(accountKey),
-    }
-    const withMerchant = { ...base, merchant: merchant.trim() || undefined }
-    if (type === "transfer") {
-      onSubmit({ ...base, type, toAccountId: fromKey(toAccountKey) })
-    } else if (type === "income") {
-      onSubmit({ ...withMerchant, type })
-    } else {
-      onSubmit({
-        ...withMerchant,
-        type,
-        budgetId: budgetKey === UNASSIGNED ? undefined : budgetKey,
-      })
-    }
+    const input = toInput(draft)
+    if (input) props.onSubmit(input)
   }
 
   function renderFields(panel: TransactionType) {
@@ -184,8 +227,9 @@ export default function TransactionForm({
               id={`${id}-amount`}
               inputMode="decimal"
               placeholder="0.00"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              value={draft.amount}
+              onChange={(e) => change({ amount: e.target.value })}
+              {...commitProps}
               aria-invalid={isAmountInvalid}
               aria-describedby={
                 isAmountInvalid ? `${id}-amount-error` : undefined
@@ -203,8 +247,8 @@ export default function TransactionForm({
           <label className={labelClass}>Date</label>
           <DatePicker
             id={`${id}-date`}
-            value={date}
-            onChange={setDate}
+            value={parseISO(draft.date)}
+            onChange={(next) => update({ date: format(next, "yyyy-MM-dd") })}
             presets={DATE_PRESETS}
           />
         </div>
@@ -218,8 +262,9 @@ export default function TransactionForm({
               id={`${id}-merchant`}
               placeholder={panel === "income" ? "e.g. Employer" : "e.g. Costco"}
               maxLength={MAX_MERCHANT_LENGTH}
-              value={merchant}
-              onChange={(e) => setMerchant(e.target.value)}
+              value={draft.merchant}
+              onChange={(e) => change({ merchant: e.target.value })}
+              {...commitProps}
             />
           </div>
         )}
@@ -230,8 +275,8 @@ export default function TransactionForm({
             <ItemSelect
               label="Category"
               items={budgetItems}
-              value={budgetKey}
-              onValueChange={setBudgetKey}
+              value={draft.budgetKey}
+              onValueChange={(budgetKey) => update({ budgetKey })}
             />
           </div>
         )}
@@ -241,8 +286,8 @@ export default function TransactionForm({
           <ItemSelect
             label={ACCOUNT_LABELS[panel]}
             items={accountItems}
-            value={accountKey}
-            onValueChange={setAccountKey}
+            value={draft.accountKey}
+            onValueChange={(accountKey) => update({ accountKey })}
           />
           {accounts.length === 0 && (
             <p className="text-xs text-muted-foreground">
@@ -257,10 +302,10 @@ export default function TransactionForm({
             <ItemSelect
               label="To account"
               items={accountItems}
-              value={toAccountKey}
-              onValueChange={setToAccountKey}
+              value={draft.toAccountKey}
+              onValueChange={(toAccountKey) => update({ toAccountKey })}
             />
-            {isSameAccount && (
+            {isSameAccount(draft) && (
               <p className="text-xs text-destructive">
                 Pick two different accounts.
               </p>
@@ -278,8 +323,9 @@ export default function TransactionForm({
               panel === "transfer" ? "e.g. Card payment" : "e.g. Order #1234"
             }
             maxLength={MAX_NOTE_LENGTH}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
+            value={draft.note}
+            onChange={(e) => change({ note: e.target.value })}
+            {...commitProps}
           />
         </div>
       </>
@@ -290,8 +336,8 @@ export default function TransactionForm({
     <div className="flex flex-1 flex-col">
       <form id={formId} onSubmit={handleSubmit} noValidate>
         <Tabs
-          value={type}
-          onValueChange={(value: TransactionType) => setType(value)}
+          value={draft.type}
+          onValueChange={(type: TransactionType) => update({ type })}
           className="gap-4 p-4 pb-0"
         >
           <TabsList className="w-full">
@@ -321,24 +367,33 @@ export default function TransactionForm({
         </label>
         <LinksField
           id={`${id}-links`}
-          links={links}
+          links={draft.links}
           showEmoji={false}
-          onChange={async (next) => setLinks(next)}
+          onChange={async (links) => update({ links })}
         />
       </div>
 
-      <div className="mt-auto flex items-center gap-3 border-t p-4">
-        {footerStart}
-        <Button
-          type="submit"
-          form={formId}
-          disabled={isPending}
-          className={footerStart ? "ml-auto" : "w-full"}
-        >
-          {isPending && <Spinner />}
-          {submitLabel}
-        </Button>
-      </div>
+      {attachments && (
+        <div className="flex flex-col gap-2 px-4 pb-4">
+          <span className={labelClass}>Attachments</span>
+          {attachments}
+        </div>
+      )}
+
+      {"onSubmit" in props && (
+        <div className="mt-auto flex items-center gap-3 border-t p-4">
+          {props.footerStart}
+          <Button
+            type="submit"
+            form={formId}
+            disabled={props.isPending}
+            className={props.footerStart ? "ml-auto" : "w-full"}
+          >
+            {props.isPending && <Spinner />}
+            {props.submitLabel}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

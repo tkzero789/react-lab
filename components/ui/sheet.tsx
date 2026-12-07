@@ -36,13 +36,14 @@ function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
   )
 }
 
+/* A floating sheet has no edge against the window, so a ring replaces the one-side border */
 const sheetFloatVariants = {
-  top: "data-[side=top]:inset-x-2 data-[side=top]:top-2 data-[side=top]:h-full",
+  top: "data-[side=top]:inset-x-2 data-[side=top]:top-2 data-[side=top]:h-full data-[side=top]:border-b-0",
   right:
-    "data-[side=right]:inset-y-2 data-[side=right]:right-2 data-[side=right]:w-[calc(100%-1rem)] data-[side=right]:h-auto",
+    "data-[side=right]:inset-y-2 data-[side=right]:right-2 data-[side=right]:w-[calc(100%-1rem)] data-[side=right]:h-auto data-[side=right]:border-l-0",
   bottom:
-    "data-[side=bottom]:inset-x-2 data-[side=bottom]:bottom-2 data-[side=bottom]:h-[calc(100%-1rem)]",
-  left: "data-[side=left]:inset-y-2 data-[side=left]:left-2 data-[side=left]:h-auto",
+    "data-[side=bottom]:inset-x-2 data-[side=bottom]:bottom-2 data-[side=bottom]:h-[calc(100%-1rem)] data-[side=bottom]:border-t-0",
+  left: "data-[side=left]:inset-y-2 data-[side=left]:left-2 data-[side=left]:h-auto data-[side=left]:border-r-0",
 } as const
 
 function SheetContent({
@@ -51,25 +52,31 @@ function SheetContent({
   side = "right",
   variant = "default",
   showCloseButton = true,
+  showOverlay = true,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: "top" | "right" | "bottom" | "left"
   variant?: "default" | "float" | "compact"
   showCloseButton?: boolean
+  /* Base UI renders the backdrop for a non-modal sheet too, and the backdrop blocks clicks on the page */
+  showOverlay?: boolean
 }) {
   return (
     <SheetPortal>
-      <SheetOverlay />
+      {showOverlay && <SheetOverlay />}
       <SheetPrimitive.Popup
         data-slot="sheet-content"
         data-side={side}
         className={cn(
           "fixed z-50 flex flex-col bg-popover bg-clip-padding text-sm text-popover-foreground shadow-lg transition duration-200 ease-in-out data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=bottom]:data-ending-style:translate-y-[2.5rem] data-[side=bottom]:data-starting-style:translate-y-[2.5rem] data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=left]:data-ending-style:translate-x-[-2.5rem] data-[side=left]:data-starting-style:translate-x-[-2.5rem] data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-full data-[side=right]:border-l data-[side=right]:data-ending-style:translate-x-[2.5rem] data-[side=right]:data-starting-style:translate-x-[2.5rem] data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=top]:data-ending-style:translate-y-[-2.5rem] data-[side=top]:data-starting-style:translate-y-[-2.5rem] data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-md",
-          variant === "float" && ["rounded-md", sheetFloatVariants[side]],
-          variant === "compact" && [
-            "rounded-md",
+          variant === "float" && [
+            "rounded-md ring-1 ring-overlay-ring",
             sheetFloatVariants[side],
-            "data-[side=bottom]:h-auto data-[side=left]:top-auto data-[side=left]:h-fit data-[side=right]:top-auto data-[side=right]:h-fit data-[side=right]:border-t data-[side=right]:border-l-0 data-[side=top]:h-auto",
+          ],
+          variant === "compact" && [
+            "rounded-md ring-1 ring-overlay-ring",
+            sheetFloatVariants[side],
+            "data-[side=bottom]:h-auto data-[side=left]:top-auto data-[side=left]:h-fit data-[side=right]:top-auto data-[side=right]:h-fit data-[side=top]:h-auto",
           ],
           className
         )}

@@ -102,7 +102,9 @@ export const addTransactions = internalMutation({
     const ids = []
     const skippedExternalIds = []
     for (const { transaction, externalId } of transactions) {
-      const id = await addTransaction(ctx, userId, transaction, externalId)
+      const id = await addTransaction(ctx, userId, transaction, {
+        externalId,
+      })
       if (id) ids.push(id)
       else if (externalId) skippedExternalIds.push(externalId)
     }

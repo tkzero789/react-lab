@@ -2,7 +2,6 @@
 
 /* Every budget with its spending, its limit, and the money left per day */
 
-import React from "react"
 import { PiggyBankIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -13,6 +12,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
+import type { Id } from "@/convex/_generated/dataModel"
 import { cn } from "@/lib/utils"
 import {
   getBudgetStats,
@@ -28,7 +28,6 @@ import {
   type Transaction,
 } from "../lib/transactions"
 import AddBudget from "./add-budget"
-import BudgetActions from "./budget-actions"
 import BudgetIcon from "./budget-icon"
 import BudgetProgress from "./budget-progress"
 
@@ -41,6 +40,8 @@ type Props = {
   budgets: Budget[]
   transactions: Transaction[]
   onShowTransactions: (filter: BudgetFilter) => void
+  openId?: Id<"budgets">
+  onOpen: (budget: Budget) => void
 }
 
 export default function BudgetsView({
@@ -48,6 +49,8 @@ export default function BudgetsView({
   budgets,
   transactions,
   onShowTransactions,
+  openId,
+  onOpen,
 }: Props) {
   const { stats, unassigned } = getBudgetStats(budgets, transactions)
   const daysLeft = getDaysLeft(month)
@@ -81,7 +84,8 @@ export default function BudgetsView({
           <BudgetCard
             stat={stat}
             daysLeft={daysLeft}
-            actions={<BudgetActions budget={stat.budget} budgets={budgets} />}
+            isOpen={stat.budget._id === openId}
+            onOpen={() => onOpen(stat.budget)}
             onShowTransactions={() => onShowTransactions(stat.budget._id)}
           />
         </li>
@@ -110,12 +114,14 @@ export default function BudgetsView({
 function BudgetCard({
   stat,
   daysLeft,
-  actions,
+  isOpen,
+  onOpen,
   onShowTransactions,
 }: {
   stat: BudgetStat
   daysLeft: number | null
-  actions: React.ReactNode
+  isOpen: boolean
+  onOpen: () => void
   onShowTransactions: () => void
 }) {
   const { budget, spentCents, expenseCount } = stat
@@ -132,11 +138,27 @@ function BudgetCard({
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-3 rounded-md border p-4">
+    <div
+      className={cn(
+        "relative flex min-w-0 flex-1 pressable flex-col gap-3 rounded-md border p-4",
+        isOpen
+          ? "bg-muted"
+          : "hover:bg-button-ghost-hover active:bg-button-ghost-hover"
+      )}
+    >
       <div className="flex min-h-8 items-center gap-2">
         <BudgetIcon budget={budget} />
-        <h3 className="truncate font-medium">{budget.name}</h3>
-        <div className="ml-auto">{actions}</div>
+        <h3 className="min-w-0 font-medium">
+          {/* The button covers the card, so a click anywhere opens the budget and the card is one tab stop */}
+          <button
+            type="button"
+            aria-current={isOpen ? "true" : undefined}
+            onClick={onOpen}
+            className="block max-w-full truncate text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-focus-ring"
+          >
+            {budget.name}
+          </button>
+        </h3>
       </div>
 
       <p className="flex items-baseline gap-1 tabular-nums">
@@ -170,7 +192,7 @@ function BudgetCard({
           size="xs"
           onClick={onShowTransactions}
           disabled={expenseCount === 0}
-          className="shrink-0 text-muted-foreground"
+          className="relative z-10 shrink-0 text-muted-foreground"
         >
           {plural(expenseCount, "expense")}
         </Button>

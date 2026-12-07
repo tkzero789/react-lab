@@ -1,9 +1,13 @@
 "use client"
 
-/* Dialog that shows one transaction in its form, to edit or delete it */
+/* Side panel that edits one transaction and its attachments, or deletes it. Each change saves at once, so the panel has no Save button. */
 
 import React from "react"
+import { convexQuery } from "@convex-dev/react-query"
+import { useQuery } from "@tanstack/react-query"
 import { useMutation } from "convex/react"
+import AttachmentField from "@/components/attachments/attachment-field"
+import type { FileSource } from "@/components/attachments/file-source"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,18 +16,11 @@ import {
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
-  AlertDialogTrigger,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { api } from "@/convex/_generated/api"
 import { toast } from "@/lib/toast"
+import PanelHeader from "../../components/panel-header"
 import {
   TYPE_LABELS,
   type Account,
@@ -33,97 +30,98 @@ import {
 import TransactionForm, { type TransactionInput } from "./transaction-form"
 
 type Props = {
-  /* Stays set after the dialog closes, so the content does not empty during the close animation */
-  transaction: Transaction | null
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  transaction: Transaction
   budgets: Budget[]
   accounts: Account[]
+  onClose: () => void
 }
 
 export default function TransactionDetails({
   transaction,
-  open,
-  onOpenChange,
   budgets,
   accounts,
+  onClose,
 }: Props) {
   const updateTransaction = useMutation(api.transactions.update)
   const removeTransactions = useMutation(api.transactions.remove)
-  const [isPending, startTransition] = React.useTransition()
+  const setAttachments = useMutation(api.transactions.setAttachments)
+  const { data: files } = useQuery(
+    convexQuery(api.transactions.listFiles, { id: transaction._id })
+  )
+  const [isDeleteOpen, setIsDeleteOpen] = React.useState(false)
+  const fileCount = files?.length ?? 0
 
-  function handleUpdate(input: TransactionInput) {
-    if (!transaction) return
-    startTransition(async () => {
-      try {
-        await updateTransaction({ id: transaction._id, transaction: input })
-        onOpenChange(false)
-      } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Could not save transaction"
-        )
-      }
-    })
+  async function handleSave(input: TransactionInput) {
+    try {
+      await updateTransaction({ id: transaction._id, transaction: input })
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not save transaction"
+      )
+      throw error
+    }
+  }
+
+  function handleSaveFiles(attachments: FileSource[]) {
+    setAttachments({ id: transaction._id, attachments }).catch((error) =>
+      toast.error(
+        error instanceof Error ? error.message : "Could not save attachments"
+      )
+    )
   }
 
   function handleRemove() {
-    if (!transaction) return
-    onOpenChange(false)
+    onClose()
     removeTransactions({ ids: [transaction._id] }).catch(() =>
       toast.error("Could not delete transaction")
     )
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {transaction ? TYPE_LABELS[transaction.type] : "Transaction"}
-          </DialogTitle>
-        </DialogHeader>
-        <DialogBody className="flex flex-1 flex-col p-0">
-          {transaction && (
-            <TransactionForm
-              /* A new key resets the form state when the user opens another row */
-              key={transaction._id}
-              budgets={budgets}
-              accounts={accounts}
-              transaction={transaction}
-              onSubmit={handleUpdate}
-              submitLabel="Save Changes"
-              isPending={isPending}
-              footerStart={
-                <AlertDialog>
-                  <AlertDialogTrigger
-                    render={
-                      <Button variant="ghost" className="text-destructive">
-                        Delete
-                      </Button>
-                    }
-                  />
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogDescription>
-                        Delete this transaction? You cannot undo this.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction
-                        variant="destructive"
-                        onClick={handleRemove}
-                      >
-                        Delete
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              }
-            />
-          )}
-        </DialogBody>
-      </DialogContent>
-    </Dialog>
+    <div className="flex min-h-full flex-col">
+      <div className="p-4 pb-0">
+        <PanelHeader
+          title={TYPE_LABELS[transaction.type]}
+          deleteLabel="Delete transaction"
+          onDelete={() => setIsDeleteOpen(true)}
+          onClose={onClose}
+        />
+      </div>
+
+      <TransactionForm
+        budgets={budgets}
+        accounts={accounts}
+        transaction={transaction}
+        onAutosave={handleSave}
+        attachments={
+          <AttachmentField
+            files={files ?? []}
+            allowLinks
+            /* A save before the list loads would drop the saved files */
+            disabled={files === undefined}
+            onSave={handleSaveFiles}
+          />
+        }
+      />
+
+      <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this transaction?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {fileCount > 0
+                ? `The transaction and its ${fileCount === 1 ? "file" : `${fileCount} files`} will be deleted. You cannot undo this.`
+                : "You cannot undo this."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={handleRemove}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   )
 }

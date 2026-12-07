@@ -1,6 +1,6 @@
 "use client"
 
-/* Finance app with the views on the left and the selected view in the middle. The middle panel is always on screen. */
+/* Finance app with the views on the left, the selected view in the middle, and the open item in a sheet on the right */
 
 import React from "react"
 import { convexQuery } from "@convex-dev/react-query"
@@ -10,9 +10,16 @@ import { useSearchParams } from "next/navigation"
 import SidePanel from "@/components/layout/side-panel"
 import Loader from "@/components/ui/loader"
 import { api } from "@/convex/_generated/api"
+import type { Id } from "@/convex/_generated/dataModel"
 import { MIN_WIDTH, useMediaQuery } from "@/hooks/use-media-query"
 import { cn } from "@/lib/utils"
-import { ALL, type BudgetFilter } from "../lib/transactions"
+import {
+  ALL,
+  type Account,
+  type Budget,
+  type BudgetFilter,
+  type Transaction,
+} from "../lib/transactions"
 import {
   DEFAULT_VIEW,
   formatMonth,
@@ -22,20 +29,34 @@ import {
   VIEWS,
   type View,
 } from "../lib/views"
+import AccountDetails from "./account-details"
 import AccountsView from "./accounts-view"
 import AddAccount from "./add-account"
 import AddBudget from "./add-budget"
 import AddTransaction from "./add-transaction"
+import BudgetDetails from "./budget-details"
 import BudgetsView from "./budgets-view"
 import FinanceMenu from "./finance-menu"
 import FinanceNav from "./finance-nav"
 import MonthSwitcher from "./month-switcher"
 import Overview from "./overview"
+import TransactionDetails from "./transaction-details"
 import TransactionTable from "./transaction-table"
 
 /* The view and the month are in the URL, so a refresh or a shared link opens the same place */
 const VIEW_PARAM = "view"
 const MONTH_PARAM = "month"
+
+/* Store only the ID, so the panel always shows the live item and closes when the item is gone */
+type Selection =
+  | { kind: "transaction"; id: Id<"transactions"> }
+  | { kind: "budget"; id: Id<"budgets"> }
+  | { kind: "account"; id: Id<"accounts"> }
+
+type Panel =
+  | { kind: "transaction"; item: Transaction }
+  | { kind: "budget"; item: Budget }
+  | { kind: "account"; item: Account }
 
 export default function FinanceApp() {
   const searchParams = useSearchParams()
@@ -46,6 +67,7 @@ export default function FinanceApp() {
 
   const [isNavOpen, setIsNavOpen] = React.useState(false)
   const [budgetFilter, setBudgetFilter] = React.useState<BudgetFilter>(ALL)
+  const [selection, setSelection] = React.useState<Selection | null>(null)
 
   /* A sheet must not open again when the window becomes narrow */
   if (isNavInline && isNavOpen) setIsNavOpen(false)
@@ -66,8 +88,34 @@ export default function FinanceApp() {
     placeholderData: keepPreviousData,
   })
 
+  const panel = React.useMemo((): Panel | null => {
+    if (selection?.kind === "transaction") {
+      const item = transactions?.find((t) => t._id === selection.id)
+      return item ? { kind: "transaction", item } : null
+    }
+    if (selection?.kind === "budget") {
+      const item = budgets?.find((b) => b._id === selection.id)
+      return item ? { kind: "budget", item } : null
+    }
+    if (selection?.kind === "account") {
+      const item = accounts?.find((a) => a._id === selection.id)
+      return item ? { kind: "account", item } : null
+    }
+    return null
+  }, [selection, transactions, budgets, accounts])
+
+  /* A closing sheet stays on screen after the selection clears, so it keeps the last content */
+  const [lastPanel, setLastPanel] = React.useState(panel)
+  if (panel && panel !== lastPanel) setLastPanel(panel)
+  const shownPanel = panel ?? lastPanel
+
+  function closePanel() {
+    setSelection(null)
+  }
+
   function selectView(next: View) {
     setIsNavOpen(false)
+    closePanel()
     setParams({ [VIEW_PARAM]: next === DEFAULT_VIEW ? null : next })
   }
 
@@ -112,6 +160,9 @@ export default function FinanceApp() {
           accounts={accounts}
           budgetFilter={budgetFilter}
           onBudgetFilterChange={setBudgetFilter}
+          openId={selection?.kind === "transaction" ? selection.id : undefined}
+          onOpen={(t) => setSelection({ kind: "transaction", id: t._id })}
+          onCheck={closePanel}
         />
       )
     }
@@ -122,11 +173,20 @@ export default function FinanceApp() {
           budgets={budgets}
           transactions={transactions}
           onShowTransactions={showTransactions}
+          openId={selection?.kind === "budget" ? selection.id : undefined}
+          onOpen={(b) => setSelection({ kind: "budget", id: b._id })}
         />
       )
     }
     if (view === "accounts") {
-      return <AccountsView accounts={accounts} transactions={transactions} />
+      return (
+        <AccountsView
+          accounts={accounts}
+          transactions={transactions}
+          openId={selection?.kind === "account" ? selection.id : undefined}
+          onOpen={(a) => setSelection({ kind: "account", id: a._id })}
+        />
+      )
     }
     return (
       <Overview
@@ -138,6 +198,42 @@ export default function FinanceApp() {
         onSelectView={selectView}
       />
     )
+  }
+
+  function renderPanel() {
+    if (shownPanel?.kind === "transaction") {
+      return (
+        <TransactionDetails
+          /* A new key resets the form state when the user opens another item */
+          key={shownPanel.item._id}
+          transaction={shownPanel.item}
+          budgets={budgets ?? []}
+          accounts={accounts ?? []}
+          onClose={closePanel}
+        />
+      )
+    }
+    if (shownPanel?.kind === "budget") {
+      return (
+        <BudgetDetails
+          key={shownPanel.item._id}
+          budget={shownPanel.item}
+          budgets={budgets ?? []}
+          onClose={closePanel}
+        />
+      )
+    }
+    if (shownPanel?.kind === "account") {
+      return (
+        <AccountDetails
+          key={shownPanel.item._id}
+          account={shownPanel.item}
+          accounts={accounts ?? []}
+          onClose={closePanel}
+        />
+      )
+    }
+    return null
   }
 
   return (
@@ -181,6 +277,20 @@ export default function FinanceApp() {
           </div>
         </div>
       </section>
+
+      {/* The middle panel needs the full width for its tables, so the right panel is always a sheet. The sheet is not modal, so the user can open another row while it shows. */}
+      <SidePanel
+        side="right"
+        label="Finance details"
+        inline={false}
+        modal={false}
+        open={panel !== null}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) closePanel()
+        }}
+      >
+        {renderPanel()}
+      </SidePanel>
     </div>
   )
 }

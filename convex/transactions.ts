@@ -11,7 +11,16 @@ import {
 import { getOwnAccount } from "./accounts"
 import { getOwnBudget } from "./budgets"
 import {
+  cleanFileSources,
+  deleteFiles,
+  replaceFiles,
+  resolveFileSources,
+  uploadIds,
+  type FileSource,
+} from "./files"
+import {
   expenseInput,
+  fileSourceInput,
   incomeInput,
   refundInput,
   transferInput,
@@ -19,6 +28,7 @@ import {
 } from "./schema"
 import { cleanLinks } from "./urls"
 import { getCurrentUserId } from "./users"
+import { MAX_ATTACHMENTS } from "../types/files"
 import {
   MAX_EXTERNAL_ID_LENGTH,
   MAX_MERCHANT_LENGTH,
@@ -48,6 +58,14 @@ function cleanText(value: string | undefined, max: number, field: string) {
     throw new ConvexError(`${field} must be ${max} characters or less`)
   }
   return text
+}
+
+/* Store no field for an empty list, the same as links */
+async function cleanAttachments(ctx: QueryCtx, sources: FileSource[]) {
+  const attachments = await cleanFileSources(ctx, sources, {
+    max: MAX_ATTACHMENTS,
+  })
+  return attachments.length > 0 ? attachments : undefined
 }
 
 async function cleanTransaction(
@@ -129,17 +147,21 @@ export async function addTransaction(
   ctx: MutationCtx,
   userId: Id<"users">,
   input: TransactionInput,
-  externalId?: string
+  {
+    externalId,
+    attachments = [],
+  }: { externalId?: string; attachments?: FileSource[] } = {}
 ) {
   const cleanId = cleanText(externalId, MAX_EXTERNAL_ID_LENGTH, "External ID")
   if (cleanId && (await findByExternalId(ctx, userId, cleanId))) return null
   return await ctx.db.insert("transactions", {
     ...(await cleanTransaction(ctx, userId, input)),
     externalId: cleanId,
+    attachments: await cleanAttachments(ctx, attachments),
   })
 }
 
-/* Replace, not patch, so a change of type removes the fields of the old type. The external ID stays, because the form does not show it. */
+/* Replace, not patch, so a change of type removes the fields of the old type. The external ID and the attachments stay, because the form does not send them. */
 export async function replaceTransaction(
   ctx: MutationCtx,
   userId: Id<"users">,
@@ -150,6 +172,7 @@ export async function replaceTransaction(
   await ctx.db.replace(id, {
     ...(await cleanTransaction(ctx, userId, input)),
     externalId: current.externalId,
+    attachments: current.attachments,
   })
 }
 
@@ -159,8 +182,9 @@ export async function deleteTransactions(
   ids: Id<"transactions">[]
 ) {
   for (const id of ids) {
-    await getOwnTransaction(ctx, userId, id)
+    const transaction = await getOwnTransaction(ctx, userId, id)
     await ctx.db.delete(id)
+    await deleteFiles(ctx, uploadIds(transaction.attachments ?? []))
   }
 }
 
@@ -178,13 +202,30 @@ export const listByMonth = query({
   },
 })
 
+/* Only the open transaction needs file URLs, so the month list does not resolve them */
+export const listFiles = query({
+  args: { id: v.id("transactions") },
+  handler: async (ctx, { id }) => {
+    const userId = await getCurrentUserId(ctx)
+    if (!userId) return []
+
+    /* The panel stays on screen while it closes after a delete, so a missing transaction must not throw */
+    const transaction = await ctx.db.get("transactions", id)
+    if (!transaction || transaction.userId !== userId) return []
+    return await resolveFileSources(ctx, transaction.attachments ?? [])
+  },
+})
+
 export const add = mutation({
-  args: { transaction: transactionInput },
-  handler: async (ctx, { transaction }) => {
+  args: {
+    transaction: transactionInput,
+    attachments: v.optional(v.array(fileSourceInput)),
+  },
+  handler: async (ctx, { transaction, attachments }) => {
     const userId = await getCurrentUserId(ctx)
     if (!userId) throw new ConvexError("Not authenticated")
 
-    return await addTransaction(ctx, userId, transaction)
+    return await addTransaction(ctx, userId, transaction, { attachments })
   },
 })
 
@@ -194,6 +235,22 @@ export const update = mutation({
     const userId = await getCurrentUserId(ctx)
     if (!userId) throw new ConvexError("Not authenticated")
     await replaceTransaction(ctx, userId, id, transaction)
+  },
+})
+
+export const setAttachments = mutation({
+  args: {
+    id: v.id("transactions"),
+    attachments: v.array(fileSourceInput),
+  },
+  handler: async (ctx, { id, attachments }) => {
+    const userId = await getCurrentUserId(ctx)
+    if (!userId) throw new ConvexError("Not authenticated")
+
+    const transaction = await getOwnTransaction(ctx, userId, id)
+    const next = await cleanAttachments(ctx, attachments)
+    await replaceFiles(ctx, transaction.attachments ?? [], next ?? [])
+    await ctx.db.patch("transactions", id, { attachments: next })
   },
 })
 

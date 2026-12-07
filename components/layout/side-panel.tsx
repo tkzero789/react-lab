@@ -14,6 +14,8 @@ type Props = {
   /* Applies only to the sheet. A column is always visible. */
   open: boolean
   onOpenChange: (open: boolean) => void
+  /* False keeps the page usable while the sheet is open. A click on the page does not close the sheet, so a click on another item swaps the content. */
+  modal?: boolean
   /* The element that gets focus when the sheet closes. The default is the last focused element. */
   finalFocus?: React.ComponentProps<typeof SheetContent>["finalFocus"]
   children: React.ReactNode
@@ -34,9 +36,12 @@ export default function SidePanel({
   inline,
   open,
   onOpenChange,
+  modal = true,
   finalFocus,
   children,
 }: Props) {
+  const popupRef = React.useRef<HTMLDivElement>(null)
+
   if (inline) {
     return (
       <section
@@ -53,6 +58,8 @@ export default function SidePanel({
   return (
     <Sheet
       open={open}
+      modal={modal}
+      disablePointerDismissal={!modal}
       onOpenChange={(next, details) => {
         /* Escape cancels a keyboard drag in the panel. The same key must not also close the sheet. */
         if (
@@ -67,10 +74,15 @@ export default function SidePanel({
       }}
     >
       {/* The default close button covers the top row of the panel content */}
+      {/* A non-modal sheet opens from a click on the page, so focus goes to the sheet and not to its first control. That control can show a tooltip on focus. */}
       <SheetContent
+        ref={popupRef}
+        initialFocus={modal || popupRef}
         side={side}
         aria-label={label}
+        variant={modal ? "default" : "float"}
         showCloseButton={false}
+        showOverlay={modal}
         finalFocus={finalFocus}
       >
         <SheetBody className="flex-1 p-0">{children}</SheetBody>

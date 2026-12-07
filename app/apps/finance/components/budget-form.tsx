@@ -12,6 +12,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
+import { getCommitProps, isSameJson, useDraft } from "@/hooks/use-draft"
 import { MAX_NAME_LENGTH, type BudgetIcon } from "@/types/finance"
 import type { Tint } from "@/types/tint"
 import { getBudgetIcon, getBudgetTint } from "../lib/budget-icons"
@@ -26,37 +27,84 @@ export type BudgetFormValues = {
   color: Tint
 }
 
-type Props = {
-  budget?: Budget
-  onSubmit: (values: BudgetFormValues) => void
-  submitLabel: string
-  isPending?: boolean
+type Props = { budget?: Budget } & (
+  | {
+      onSubmit: (values: BudgetFormValues) => void
+      submitLabel: string
+      isPending?: boolean
+    }
+  | {
+      /* Saves each valid change, so the form has no submit button. A rejected save resets the draft. */
+      onAutosave: (values: BudgetFormValues) => Promise<unknown>
+    }
+)
+
+type Draft = {
+  name: string
+  icon: BudgetIcon
+  color: Tint
+  limit: string
 }
 
-export default function BudgetForm({
-  budget,
-  onSubmit,
-  submitLabel,
-  isPending = false,
-}: Props) {
+function toDraft(budget: Budget | undefined): Draft {
+  return {
+    name: budget?.name ?? "",
+    icon: getBudgetIcon(budget?.icon),
+    color: getBudgetTint(budget?.color),
+    limit: budget?.monthlyLimitCents
+      ? centsToText(budget.monthlyLimitCents)
+      : "",
+  }
+}
+
+/* An empty limit means no limit. Null means the limit is not valid. */
+function toLimitCents(limit: string) {
+  return limit.trim() ? parseCents(limit) : undefined
+}
+
+/* Null when a field is not valid */
+function toValues(draft: Draft): BudgetFormValues | null {
+  const name = draft.name.trim()
+  const monthlyLimitCents = toLimitCents(draft.limit)
+  if (!name || monthlyLimitCents === null) return null
+  return { name, monthlyLimitCents, icon: draft.icon, color: draft.color }
+}
+
+export default function BudgetForm(props: Props) {
+  const { budget } = props
+  const onAutosave = "onAutosave" in props ? props.onAutosave : undefined
   const id = React.useId()
-  const [name, setName] = React.useState(budget?.name ?? "")
-  const [icon, setIcon] = React.useState(getBudgetIcon(budget?.icon))
-  const [color, setColor] = React.useState(getBudgetTint(budget?.color))
-  const [limit, setLimit] = React.useState(
-    budget?.monthlyLimitCents ? centsToText(budget.monthlyLimitCents) : ""
-  )
+  const { draft, change, reset } = useDraft(toDraft(budget))
   const [isSubmitted, setIsSubmitted] = React.useState(false)
 
-  const limitCents = limit.trim() ? parseCents(limit) : undefined
-  const isNameInvalid = isSubmitted && !name.trim()
-  const isLimitInvalid = isSubmitted && limitCents === null
+  const isNameInvalid = isSubmitted && !draft.name.trim()
+  const isLimitInvalid = isSubmitted && toLimitCents(draft.limit) === null
+
+  function save(next: Draft) {
+    if (!onAutosave) return
+    const values = toValues(next)
+    if (!values) {
+      setIsSubmitted(true)
+      return
+    }
+    if (isSameJson(values, toValues(toDraft(budget)))) return
+    onAutosave(values).catch(reset)
+  }
+
+  /* A choice saves at once. A text field saves on blur. */
+  function update(patch: Partial<Draft>) {
+    change(patch)
+    save({ ...draft, ...patch })
+  }
+
+  const commitProps = onAutosave ? getCommitProps(() => save(draft)) : {}
 
   function handleSubmit(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (!("onSubmit" in props)) return
     setIsSubmitted(true)
-    if (!name.trim() || limitCents === null) return
-    onSubmit({ name: name.trim(), monthlyLimitCents: limitCents, icon, color })
+    const values = toValues(draft)
+    if (values) props.onSubmit(values)
   }
 
   return (
@@ -68,16 +116,17 @@ export default function BudgetForm({
           </label>
           <div className="flex gap-2">
             <BudgetIconPicker
-              icon={icon}
-              color={color}
-              onIconChange={setIcon}
+              icon={draft.icon}
+              color={draft.color}
+              onIconChange={(icon) => update({ icon })}
             />
             <Input
               id={`${id}-name`}
               placeholder="e.g. Groceries"
               maxLength={MAX_NAME_LENGTH}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+              value={draft.name}
+              onChange={(e) => change({ name: e.target.value })}
+              {...commitProps}
               aria-invalid={isNameInvalid}
             />
           </div>
@@ -91,8 +140,8 @@ export default function BudgetForm({
             Color
           </span>
           <ColorPicker
-            value={color}
-            onValueChange={setColor}
+            value={draft.color}
+            onValueChange={(color) => update({ color })}
             aria-labelledby={`${id}-color`}
           />
         </div>
@@ -107,8 +156,9 @@ export default function BudgetForm({
               id={`${id}-limit`}
               inputMode="decimal"
               placeholder="No limit"
-              value={limit}
-              onChange={(e) => setLimit(e.target.value)}
+              value={draft.limit}
+              onChange={(e) => change({ limit: e.target.value })}
+              {...commitProps}
               aria-invalid={isLimitInvalid}
             />
           </InputGroup>
@@ -124,12 +174,14 @@ export default function BudgetForm({
         </div>
       </div>
 
-      <div className="mt-auto border-t p-4">
-        <Button type="submit" disabled={isPending} className="w-full">
-          {isPending && <Spinner />}
-          {submitLabel}
-        </Button>
-      </div>
+      {"onSubmit" in props && (
+        <div className="mt-auto border-t p-4">
+          <Button type="submit" disabled={props.isPending} className="w-full">
+            {props.isPending && <Spinner />}
+            {props.submitLabel}
+          </Button>
+        </div>
+      )}
     </form>
   )
 }

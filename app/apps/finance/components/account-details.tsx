@@ -1,10 +1,9 @@
 "use client"
 
-/* Edit and delete menu for an account */
+/* Side panel that edits one account, or deletes it and moves its transactions. Each change saves at once, so the panel has no Save button. */
 
 import React from "react"
 import { useMutation, useQuery } from "convex/react"
-import { EllipsisIcon } from "lucide-react"
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -16,20 +15,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import {
   Select,
   SelectContent,
   SelectGroup,
@@ -40,6 +25,7 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { api } from "@/convex/_generated/api"
 import { toast } from "@/lib/toast"
+import PanelHeader from "../../components/panel-header"
 import {
   formatAccount,
   NO_ACCOUNT,
@@ -51,22 +37,21 @@ import AccountForm, { type AccountFormValues } from "./account-form"
 type Props = {
   account: Account
   accounts: Account[]
+  onClose: () => void
 }
 
-type View = "edit" | "delete" | null
-
-export default function AccountActions({ account, accounts }: Props) {
+export default function AccountDetails({ account, accounts, onClose }: Props) {
   const updateAccount = useMutation(api.accounts.update)
   const removeAccount = useMutation(api.accounts.remove)
-  const [view, setView] = React.useState<View>(null)
+  const [isDeleteOpen, setIsDeleteOpen] = React.useState(false)
   const [moveTo, setMoveTo] = React.useState<AccountKey>(NO_ACCOUNT)
   const [isPending, startTransition] = React.useTransition()
   const label = formatAccount(account)
 
-  /* Count only while the delete dialog is open, so each row does not load all its transactions */
+  /* Count only while the delete dialog is open, so the panel does not load all the transactions of the account */
   const transactionCount = useQuery(
     api.accounts.transactionCount,
-    view === "delete" ? { id: account._id } : "skip"
+    isDeleteOpen ? { id: account._id } : "skip"
   )
 
   const moveItems: { value: AccountKey; label: string }[] = [
@@ -76,22 +61,15 @@ export default function AccountActions({ account, accounts }: Props) {
       .map((a) => ({ value: a._id, label: formatAccount(a) })),
   ]
 
-  function close() {
-    setView(null)
-    setMoveTo(NO_ACCOUNT)
-  }
-
-  function handleUpdate(values: AccountFormValues) {
-    startTransition(async () => {
-      try {
-        await updateAccount({ id: account._id, ...values })
-        close()
-      } catch (error) {
-        toast.error(
-          error instanceof Error ? error.message : "Could not save account"
-        )
-      }
-    })
+  async function handleSave(values: AccountFormValues) {
+    try {
+      await updateAccount({ id: account._id, ...values })
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Could not save account"
+      )
+      throw error
+    }
   }
 
   function handleRemove() {
@@ -101,7 +79,8 @@ export default function AccountActions({ account, accounts }: Props) {
           id: account._id,
           moveTo: moveTo === NO_ACCOUNT ? undefined : moveTo,
         })
-        close()
+        setIsDeleteOpen(false)
+        onClose()
       } catch (error) {
         toast.error(
           error instanceof Error ? error.message : "Could not delete account"
@@ -111,51 +90,28 @@ export default function AccountActions({ account, accounts }: Props) {
   }
 
   return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Actions for ${label}`}
-            >
-              <EllipsisIcon />
-            </Button>
-          }
+    <div className="flex min-h-full flex-col">
+      <div className="p-4 pb-0">
+        <PanelHeader
+          title="Account"
+          deleteLabel="Delete account"
+          onDelete={() => setIsDeleteOpen(true)}
+          onClose={onClose}
         />
-        <DropdownMenuContent align="end">
-          <DropdownMenuGroup>
-            <DropdownMenuItem onClick={() => setView("edit")}>
-              Edit
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setView("delete")}>
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      </div>
 
-      <Dialog open={view === "edit"} onOpenChange={(open) => !open && close()}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit Account</DialogTitle>
-          </DialogHeader>
-          <DialogBody className="flex flex-1 flex-col p-0">
-            <AccountForm
-              account={account}
-              accounts={accounts}
-              onSubmit={handleUpdate}
-              submitLabel="Save Changes"
-              isPending={isPending}
-            />
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
+      <AccountForm
+        account={account}
+        accounts={accounts}
+        onAutosave={handleSave}
+      />
 
       <AlertDialog
-        open={view === "delete"}
-        onOpenChange={(open) => !open && close()}
+        open={isDeleteOpen}
+        onOpenChange={setIsDeleteOpen}
+        onOpenChangeComplete={(isOpen) => {
+          if (!isOpen) setMoveTo(NO_ACCOUNT)
+        }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -206,6 +162,6 @@ export default function AccountActions({ account, accounts }: Props) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </div>
   )
 }

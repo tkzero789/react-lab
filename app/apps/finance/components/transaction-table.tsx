@@ -5,7 +5,7 @@
 import React from "react"
 import { useMutation } from "convex/react"
 import { format, parseISO } from "date-fns"
-import { ReceiptTextIcon, SearchIcon, XIcon } from "lucide-react"
+import { PaperclipIcon, ReceiptTextIcon, SearchIcon, XIcon } from "lucide-react"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -80,7 +80,6 @@ import {
 } from "../lib/transactions"
 import { getAccountLogo, BrandLogo } from "./account-logo"
 import BudgetIcon from "./budget-icon"
-import TransactionDetails from "./transaction-details"
 
 const COLUMN_COUNT = 5
 
@@ -146,6 +145,10 @@ type Props = {
   accounts: Account[]
   budgetFilter: BudgetFilter
   onBudgetFilterChange: (filter: BudgetFilter) => void
+  openId?: Id<"transactions">
+  onOpen: (transaction: Transaction) => void
+  /* Runs when the user checks a row, because the details sheet covers the bulk actions */
+  onCheck?: () => void
 }
 
 export default function TransactionTable({
@@ -154,6 +157,9 @@ export default function TransactionTable({
   accounts,
   budgetFilter,
   onBudgetFilterChange,
+  openId,
+  onOpen,
+  onCheck,
 }: Props) {
   const setBudget = useMutation(api.transactions.setBudget)
   const removeTransactions = useMutation(api.transactions.remove)
@@ -164,14 +170,6 @@ export default function TransactionTable({
   const [selectedIds, setSelectedIds] = React.useState<Set<Id<"transactions">>>(
     () => new Set()
   )
-  const [detail, setDetail] = React.useState<Transaction | null>(null)
-  const [isDetailOpen, setIsDetailOpen] = React.useState(false)
-
-  function openDetail(transaction: Transaction) {
-    setDetail(transaction)
-    setIsDetailOpen(true)
-  }
-
   const budgetsById = new Map(budgets.map((b) => [b._id, b]))
   const budgetNames = new Map(budgets.map((b) => [b._id, b.name]))
   const accountNames = new Map(accounts.map((a) => [a._id, formatAccount(a)]))
@@ -210,6 +208,7 @@ export default function TransactionTable({
   const allSelected = visible.length > 0 && selected.length === visible.length
 
   function toggle(id: Id<"transactions">, checked: boolean) {
+    if (checked) onCheck?.()
     setSelectedIds((prev) => {
       const next = new Set(prev)
       if (checked) next.add(id)
@@ -219,6 +218,7 @@ export default function TransactionTable({
   }
 
   function toggleAll(checked: boolean) {
+    if (checked) onCheck?.()
     setSelectedIds(new Set(checked ? visible.map((t) => t._id) : []))
   }
 
@@ -413,7 +413,7 @@ export default function TransactionTable({
             <TableBody>
               {groupByDate(visible).map((group) => (
                 <React.Fragment key={group.date}>
-                  <TableRow className="bg-muted hover:bg-muted">
+                  <TableRow className="bg-muted hover:bg-muted active:bg-muted">
                     <TableCell colSpan={COLUMN_COUNT - 1} className="pl-4">
                       <span className="text-xs font-medium">
                         {format(parseISO(group.date), "EEE, MMM d")}
@@ -429,8 +429,12 @@ export default function TransactionTable({
                       data-state={
                         selectedIds.has(t._id) ? "selected" : undefined
                       }
-                      onClick={() => openDetail(t)}
-                      className="cursor-pointer active:bg-muted"
+                      onClick={() => onOpen(t)}
+                      className={cn(
+                        "cursor-pointer",
+                        /* The date rows use bg-muted, so the open row takes the hover color */
+                        t._id === openId && "bg-table-row-hover"
+                      )}
                     >
                       {/* A click on the checkbox selects the row, so it must not open the row */}
                       <TableCell
@@ -445,7 +449,10 @@ export default function TransactionTable({
                         />
                       </TableCell>
                       <TableCell className="max-w-72">
-                        <Description transaction={t} />
+                        <Description
+                          transaction={t}
+                          isOpen={t._id === openId}
+                        />
                       </TableCell>
                       <TableCell>
                         <BudgetCell
@@ -486,14 +493,6 @@ export default function TransactionTable({
           </div>
         </div>
       )}
-
-      <TransactionDetails
-        transaction={detail}
-        open={isDetailOpen}
-        onOpenChange={setIsDetailOpen}
-        budgets={budgets}
-        accounts={accounts}
-      />
     </section>
   )
 }
@@ -594,7 +593,13 @@ function AccountMark({
 }
 
 /* The merchant on top, and the note below it when both exist */
-function Description({ transaction }: { transaction: Transaction }) {
+function Description({
+  transaction,
+  isOpen,
+}: {
+  transaction: Transaction
+  isOpen: boolean
+}) {
   const title = getTitle(transaction)
   const detail = transaction.merchant ? transaction.note : undefined
 
@@ -602,10 +607,24 @@ function Description({ transaction }: { transaction: Transaction }) {
     /* The click goes up to the row, which opens it. The button gives keyboard users a way to open the row. */
     <button
       type="button"
+      aria-current={isOpen ? "true" : undefined}
       className="flex w-full min-w-0 flex-col rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="truncate">
-        {title ?? <span className="text-muted-foreground">No description</span>}
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="truncate">
+          {title ?? (
+            <span className="text-muted-foreground">No description</span>
+          )}
+        </span>
+        {transaction.attachments?.length ? (
+          <>
+            <PaperclipIcon
+              aria-hidden
+              className="size-3.5 shrink-0 text-muted-foreground"
+            />
+            <span className="sr-only">Has attachments</span>
+          </>
+        ) : null}
       </span>
       {detail && (
         <span className="truncate text-xs text-muted-foreground">{detail}</span>

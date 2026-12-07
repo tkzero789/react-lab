@@ -25,14 +25,13 @@ export const accountKindInput = v.union(
   v.literal("debit"),
   v.literal("bank"),
   v.literal("cash"),
-  /* A digital wallet, such as PayPal */
+  /* A stored balance, such as an Amazon balance. A pass-through service such as PayPal is not a wallet. */
   v.literal("wallet")
 )
 
 /* A debit card is not an account. Its transactions use the bank account that it draws from. */
 export const debitCardInput = v.object({
   last4: v.string(),
-  network: v.optional(v.string()),
 })
 
 const transactionFields = {
@@ -292,20 +291,17 @@ export default defineSchema({
     icon: v.optional(v.string()),
     color: v.optional(v.string()),
   }).index("by_user", ["userId"]),
-  /* A card, bank account, or cash that money moves through */
+  /* A card, bank account, cash, or wallet that money moves through */
   accounts: defineTable({
     userId: v.id("users"),
     name: v.string(),
     kind: accountKindInput,
     /* A string, because a number drops the leading zero of "0412" */
     last4: v.optional(v.string()),
-    /* Strings, not literal unions, so that a removed option does not make old documents invalid. The writes check the lists in types. */
+    /* A string, not a literal union, so that a removed option does not make old documents invalid. The writes check the list in types. */
     issuer: v.optional(v.string()),
-    network: v.optional(v.string()),
     /* Only a bank account has debit cards. The user adds them so that a card number is easy to look up. */
     debitCards: v.optional(v.array(debitCardInput)),
-    /* The card or bank account that a wallet charges. The user sets it. The app does not check it with the provider. */
-    fundingAccountId: v.optional(v.id("accounts")),
   }).index("by_user", ["userId"]),
 
   trips: defineTable({

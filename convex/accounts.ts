@@ -11,12 +11,9 @@ import {
 import { accountKindInput, debitCardInput } from "./schema"
 import { getCurrentUserId } from "./users"
 import {
-  canFundWallet,
   getIssuersForKind,
   hasDebitCards,
   hasLast4,
-  hasNetwork,
-  isPaymentNetwork,
   LAST4_PATTERN,
   MAX_ACCOUNTS,
   MAX_DEBIT_CARDS,
@@ -29,9 +26,7 @@ export const accountFields = {
   last4: v.optional(v.string()),
   /* Null removes the value. Leave it out to keep the stored value, so that a client without the field does not clear it. */
   issuer: v.optional(v.union(v.string(), v.null())),
-  network: v.optional(v.union(v.string(), v.null())),
   debitCards: v.optional(v.union(v.array(debitCardInput), v.null())),
-  fundingAccountId: v.optional(v.union(v.id("accounts"), v.null())),
 }
 
 type AccountArgs = ObjectType<typeof accountFields>
@@ -80,17 +75,14 @@ function cleanDebitCards(
       `A bank account can have up to ${MAX_DEBIT_CARDS} debit cards`
     )
   }
-  const cards = sent.map(({ last4, network }) => {
+  const cards = sent.map(({ last4 }) => {
     const digits = last4.trim()
     if (!LAST4_PATTERN.test(digits)) {
       throw new ConvexError(
         "A debit card needs the last 4 digits of its number"
       )
     }
-    if (network !== undefined && !isPaymentNetwork(network)) {
-      throw new ConvexError(`Network ${network} is not a card network`)
-    }
-    return { last4: digits, ...(network && { network }) }
+    return { last4: digits }
   })
   if (new Set(cards.map((card) => card.last4)).size < cards.length) {
     throw new ConvexError("Two debit cards have the same last 4 digits")
@@ -130,23 +122,8 @@ function cleanAccount(
     (value) => (getIssuersForKind(kind) as readonly string[]).includes(value),
     (value) => `Issuer ${value} does not fit a ${kind} account`
   )
-  const network = resolveOption(
-    args.network,
-    current?.network,
-    (value) => hasNetwork(kind) && isPaymentNetwork(value),
-    (value) => `Network ${value} does not fit a ${kind} account`
-  )
-  /* otherAccounts holds only accounts of this user, so a match also checks the owner */
-  const fundingAccountId = resolveOption(
-    args.fundingAccountId,
-    current?.fundingAccountId,
-    (id) =>
-      kind === "wallet" &&
-      otherAccounts.some((a) => a._id === id && canFundWallet(a.kind)),
-    () => "A wallet can only charge another card or bank account"
-  )
   const debitCards = cleanDebitCards(kind, args.debitCards, current?.debitCards)
-  return { name, kind, last4, issuer, network, debitCards, fundingAccountId }
+  return { name, kind, last4, issuer, debitCards }
 }
 
 export async function listAccounts(ctx: QueryCtx, userId: Id<"users">) {
@@ -182,22 +159,6 @@ export async function updateAccount(
     (a) => a._id !== id
   )
   await ctx.db.patch(id, cleanAccount(args, current, otherAccounts))
-  if (!canFundWallet(args.kind)) {
-    await unlinkWallets(ctx, otherAccounts, id)
-  }
-}
-
-/* Wallets keep no link to an account that cannot fund them */
-async function unlinkWallets(
-  ctx: MutationCtx,
-  accounts: Doc<"accounts">[],
-  fundingAccountId: Id<"accounts">
-) {
-  for (const wallet of accounts) {
-    if (wallet.fundingAccountId === fundingAccountId) {
-      await ctx.db.patch(wallet._id, { fundingAccountId: undefined })
-    }
-  }
 }
 
 /* The transactions stay. They point to moveTo, or to no account without it. */
@@ -234,7 +195,6 @@ export async function deleteAccount(
     const toAccountId = row.accountId === moveTo ? undefined : moveTo
     await ctx.db.patch(row._id, { toAccountId })
   }
-  await unlinkWallets(ctx, await listAccounts(ctx, userId), id)
   await ctx.db.delete(id)
 }
 

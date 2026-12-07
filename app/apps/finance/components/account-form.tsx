@@ -1,45 +1,31 @@
 "use client"
 
-/* Form for an account name, kind, bank, card network, wallet funding, debit cards, and the last 4 digits */
+/* Form for an account name, kind, bank, debit cards, and the last 4 digits */
 
 import { PlusIcon, XIcon } from "lucide-react"
 import React from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
-import type { Id } from "@/convex/_generated/dataModel"
 import { getCommitProps, isSameJson, useDraft } from "@/hooks/use-draft"
 import {
-  canFundWallet,
   getIssuersForKind,
   hasDebitCards,
   hasLast4,
-  hasNetwork,
   isAccountIssuer,
-  isPaymentNetwork,
   ISSUER_LABELS,
   LAST4_PATTERN,
   MAX_DEBIT_CARDS,
   MAX_NAME_LENGTH,
-  NETWORK_LABELS,
-  PAYMENT_NETWORKS,
   type AccountIssuer,
-  type PaymentNetwork,
 } from "@/types/finance"
 import {
   ACCOUNT_KIND_LABELS,
   ACCOUNT_KINDS,
-  formatAccount,
-  NO_ACCOUNT,
   type Account,
-  type AccountKey,
   type AccountKind,
 } from "../lib/transactions"
-import AccountLogo, {
-  BrandLogo,
-  ISSUER_LOGOS,
-  NETWORK_LOGOS,
-} from "./account-logo"
+import { BrandLogo, ISSUER_LOGOS } from "./account-logo"
 import ItemSelect, { type SelectOption } from "./item-select"
 
 /* Null removes a stored value. The update mutation keeps a value that is left out. */
@@ -48,22 +34,17 @@ export type AccountFormValues = {
   kind: AccountKind
   last4?: string
   issuer: AccountIssuer | null
-  network: PaymentNetwork | null
-  debitCards: { last4: string; network?: PaymentNetwork }[]
-  fundingAccountId: Id<"accounts"> | null
+  debitCards: { last4: string }[]
 }
 
 /* The key keeps each row and its focus in place when a row above it is removed */
 type DebitCardRow = {
   key: number
   last4: string
-  network: PaymentNetwork | null
 }
 
 type Props = {
   account?: Account
-  /* All accounts of the user, for the wallet funding options */
-  accounts: Account[]
 } & (
   | {
       onSubmit: (values: AccountFormValues) => void
@@ -81,8 +62,6 @@ type Draft = {
   kind: AccountKind
   last4: string
   issuer: AccountIssuer | null
-  network: PaymentNetwork | null
-  fundingKey: AccountKey
   debitCards: DebitCardRow[]
 }
 
@@ -103,16 +82,9 @@ function toDraft(account: Account | undefined): Draft {
       account?.issuer && isAccountIssuer(account.issuer)
         ? account.issuer
         : null,
-    network:
-      account?.network && isPaymentNetwork(account.network)
-        ? account.network
-        : null,
-    fundingKey: account?.fundingAccountId ?? NO_ACCOUNT,
     debitCards: (account?.debitCards ?? []).map((card, index) => ({
       key: index,
       last4: card.last4,
-      network:
-        card.network && isPaymentNetwork(card.network) ? card.network : null,
     })),
   }
 }
@@ -132,7 +104,7 @@ function isCardInvalid(cardDigits: string[], index: number) {
 }
 
 export default function AccountForm(props: Props) {
-  const { account, accounts } = props
+  const { account } = props
   const onAutosave = "onAutosave" in props ? props.onAutosave : undefined
   const id = React.useId()
   const { draft, change, reset } = useDraft(toDraft(account), {
@@ -145,9 +117,6 @@ export default function AccountForm(props: Props) {
   const [isSubmitted, setIsSubmitted] = React.useState(false)
 
   const issuers = getIssuersForKind(kind)
-  const fundingAccounts = accounts.filter(
-    (a) => a._id !== account?._id && canFundWallet(a.kind)
-  )
 
   /* Derive the values from the kind, so a kind change does not erase the choice of the user */
   function getShown(d: Draft) {
@@ -155,12 +124,6 @@ export default function AccountForm(props: Props) {
     const cards = hasDebitCards(d.kind) ? d.debitCards : []
     return {
       issuer: d.issuer && kindIssuers.includes(d.issuer) ? d.issuer : null,
-      network: hasNetwork(d.kind) ? d.network : null,
-      funding:
-        d.kind === "wallet" &&
-        fundingAccounts.some((a) => a._id === d.fundingKey)
-          ? d.fundingKey
-          : NO_ACCOUNT,
       cards,
       cardDigits: cards.map((card) => card.last4.trim()),
     }
@@ -179,22 +142,11 @@ export default function AccountForm(props: Props) {
       kind: d.kind,
       last4: hasLast4(d.kind) ? digits : undefined,
       issuer: shown.issuer,
-      network: shown.network,
-      debitCards: shown.cards.map((card, index) => ({
-        last4: shown.cardDigits[index],
-        ...(card.network && { network: card.network }),
-      })),
-      fundingAccountId: shown.funding === NO_ACCOUNT ? null : shown.funding,
+      debitCards: shown.cardDigits.map((digits) => ({ last4: digits })),
     }
   }
 
-  const {
-    issuer: shownIssuer,
-    network: shownNetwork,
-    funding: shownFunding,
-    cards: shownCards,
-    cardDigits,
-  } = getShown(draft)
+  const { issuer: shownIssuer, cards: shownCards, cardDigits } = getShown(draft)
 
   const isNameInvalid = isSubmitted && !name.trim()
   const isLast4Invalid =
@@ -228,7 +180,7 @@ export default function AccountForm(props: Props) {
   /* A new row is empty, so it saves only when the user types its digits */
   function addCard() {
     const key = nextCardKey.current++
-    change({ debitCards: [...debitCards, { key, last4: "", network: null }] })
+    change({ debitCards: [...debitCards, { key, last4: "" }] })
     setAddedCardKey(key)
   }
 
@@ -246,22 +198,6 @@ export default function AccountForm(props: Props) {
       value,
       label: ISSUER_LABELS[value],
       icon: <BrandLogo logo={ISSUER_LOGOS[value]} size="sm" />,
-    })),
-  ]
-  const networkItems: SelectOption<PaymentNetwork | typeof NONE>[] = [
-    { value: NONE, label: "None" },
-    ...PAYMENT_NETWORKS.map((value) => ({
-      value,
-      label: NETWORK_LABELS[value],
-      icon: <BrandLogo logo={NETWORK_LOGOS[value]} size="sm" />,
-    })),
-  ]
-  const fundingItems: SelectOption<AccountKey>[] = [
-    { value: NO_ACCOUNT, label: "Not set" },
-    ...fundingAccounts.map((a) => ({
-      value: a._id,
-      label: formatAccount(a),
-      icon: <AccountLogo account={a} size="sm" />,
     })),
   ]
 
@@ -306,48 +242,15 @@ export default function AccountForm(props: Props) {
 
         {issuers.length > 0 && (
           <div className="flex flex-col gap-2">
-            <span className={labelClass}>
-              {kind === "wallet" ? "Provider" : "Bank"}
-            </span>
+            <span className={labelClass}>Bank</span>
             <ItemSelect
-              label={kind === "wallet" ? "Provider" : "Bank"}
+              label="Bank"
               items={issuerItems}
               value={shownIssuer ?? NONE}
               onValueChange={(next) =>
                 update({ issuer: next === NONE ? null : next })
               }
             />
-          </div>
-        )}
-
-        {hasNetwork(kind) && (
-          <div className="flex flex-col gap-2">
-            <span className={labelClass}>Network</span>
-            <ItemSelect
-              label="Network"
-              items={networkItems}
-              value={shownNetwork ?? NONE}
-              onValueChange={(next) =>
-                update({ network: next === NONE ? null : next })
-              }
-            />
-          </div>
-        )}
-
-        {kind === "wallet" && (
-          <div className="flex flex-col gap-2">
-            <span className={labelClass}>Paid from</span>
-            <ItemSelect
-              label="Paid from"
-              items={fundingItems}
-              value={shownFunding}
-              onValueChange={(next) => update({ fundingKey: next })}
-            />
-            <p className="text-xs text-muted-foreground">
-              {fundingAccounts.length === 0
-                ? "Add a card or bank account first, then link it here."
-                : "The card or bank account that the wallet charges. You set it by hand."}
-            </p>
           </div>
         )}
 
@@ -398,20 +301,6 @@ export default function AccountForm(props: Props) {
                       {...commitProps}
                       aria-invalid={showError}
                     />
-                    <div className="min-w-0 flex-1">
-                      <ItemSelect
-                        label={`Debit card ${index + 1}, network`}
-                        items={networkItems}
-                        value={card.network ?? NONE}
-                        onValueChange={(next) =>
-                          update({
-                            debitCards: withCard(card.key, {
-                              network: next === NONE ? null : next,
-                            }),
-                          })
-                        }
-                      />
-                    </div>
                     <Button
                       type="button"
                       variant="ghost"

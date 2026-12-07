@@ -1,20 +1,12 @@
-/* Bank, wallet, and card network logos for finance accounts */
+/* Bank logos for finance accounts */
 
 import type { ComponentType, SVGProps } from "react"
 import BankOfAmericaIcon from "@/components/icons/bank-of-america-icon"
 import CapitalOneIcon from "@/components/icons/capital-one-icon"
 import ChaseIcon from "@/components/icons/chase-icon"
-import MastercardIcon from "@/components/icons/mastercard-icon"
-import PaypalIcon from "@/components/icons/paypal-icon"
 import TdBankIcon from "@/components/icons/td-bank-icon"
-import VisaIcon from "@/components/icons/visa-icon"
 import { cn } from "@/lib/utils"
-import {
-  isAccountIssuer,
-  isPaymentNetwork,
-  type AccountIssuer,
-  type PaymentNetwork,
-} from "@/types/finance"
+import { isAccountIssuer, type AccountIssuer } from "@/types/finance"
 import type { Account } from "../lib/transactions"
 
 export type Logo = ComponentType<SVGProps<SVGSVGElement>>
@@ -24,12 +16,6 @@ export const ISSUER_LOGOS: Record<AccountIssuer, Logo> = {
   "bank-of-america": BankOfAmericaIcon,
   "capital-one": CapitalOneIcon,
   "td-bank": TdBankIcon,
-  paypal: PaypalIcon,
-}
-
-export const NETWORK_LOGOS: Record<PaymentNetwork, Logo> = {
-  visa: VisaIcon,
-  mastercard: MastercardIcon,
 }
 
 const sizes = {
@@ -65,9 +51,6 @@ export function BrandLogo({
 export function getAccountLogo(account: Account): Logo | undefined {
   if (account.issuer && isAccountIssuer(account.issuer)) {
     return ISSUER_LOGOS[account.issuer]
-  }
-  if (account.network && isPaymentNetwork(account.network)) {
-    return NETWORK_LOGOS[account.network]
   }
   return undefined
 }

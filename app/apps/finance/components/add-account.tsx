@@ -67,7 +67,6 @@ export default function AddAccount({ accounts, variant = "default" }: Props) {
         </DialogHeader>
         <DialogBody className="flex flex-1 flex-col p-0">
           <AccountForm
-            accounts={accounts}
             onSubmit={handleCreate}
             submitLabel="Add Account"
             isPending={isPending}

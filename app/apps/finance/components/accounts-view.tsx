@@ -26,7 +26,6 @@ import { getAccountStats } from "../lib/accounts"
 import { formatCents } from "../lib/money"
 import {
   ACCOUNT_KIND_LABELS,
-  formatAccount,
   type Account,
   type Transaction,
 } from "../lib/transactions"
@@ -69,14 +68,6 @@ export default function AccountsView({
   const totalSpent =
     stats.reduce((sum, stat) => sum + stat.spentCents, 0) + notShown.spentCents
   const totalPaid = stats.reduce((sum, stat) => sum + stat.paidCents, 0)
-  const accountsById = new Map(accounts.map((a) => [a._id, a]))
-
-  function getFundingLabel(account: Account) {
-    const funding =
-      account.fundingAccountId && accountsById.get(account.fundingAccountId)
-    return funding ? ` · Paid from ${formatAccount(funding)}` : null
-  }
-
   function getDebitCardsLabel(account: Account) {
     const cards = account.debitCards ?? []
     if (cards.length === 0) return null
@@ -127,7 +118,6 @@ export default function AccountsView({
                       </span>
                       <span className="truncate text-xs text-muted-foreground">
                         {ACCOUNT_KIND_LABELS[account.kind]}
-                        {getFundingLabel(account)}
                         {getDebitCardsLabel(account)}
                       </span>
                     </button>

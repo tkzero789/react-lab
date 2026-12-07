@@ -100,11 +100,7 @@ export default function AccountDetails({ account, accounts, onClose }: Props) {
         />
       </div>
 
-      <AccountForm
-        account={account}
-        accounts={accounts}
-        onAutosave={handleSave}
-      />
+      <AccountForm account={account} onAutosave={handleSave} />
 
       <AlertDialog
         open={isDeleteOpen}

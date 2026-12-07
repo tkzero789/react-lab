@@ -566,9 +566,6 @@ function AccountMark({
   const logo = getAccountLogo(account)
   if (!logo) return <span className="truncate">{label}</span>
 
-  const funding = account.fundingAccountId
-    ? accountsById.get(account.fundingAccountId)
-    : undefined
   return (
     <Tooltip>
       <TooltipTrigger
@@ -585,9 +582,7 @@ function AccountMark({
         )}
         <span className="sr-only">{label}</span>
       </TooltipTrigger>
-      <TooltipContent>
-        {funding ? `${label}, paid from ${formatAccount(funding)}` : label}
-      </TooltipContent>
+      <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   )
 }

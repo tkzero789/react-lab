@@ -138,7 +138,7 @@
   --color-trip-stay-muted: var(--trip-stay-muted);
 }
 
-/* Bank and card network logos use brand colors for a white surface, so the surface stays white in dark mode */
+/* Bank logos use brand colors for a white surface, so the surface stays white in dark mode */
 :root,
 .light,
 .dark {

@@ -14,7 +14,6 @@ import {
   MAX_MERCHANT_LENGTH,
   MAX_NAME_LENGTH,
   MAX_NOTE_LENGTH,
-  PAYMENT_NETWORKS,
 } from "../../types/finance"
 import { MAX_LINK_LABEL_LENGTH, MAX_LINKS } from "../../types/links"
 import { TINTS } from "../../types/tint"
@@ -36,7 +35,7 @@ A transaction has a type:
 - refund: money back for an expense. It subtracts from the spend of its budget.
 - income: money in, such as a salary.
 - transfer: money between two accounts of the user, such as a credit card payment. It is not spend or income.
-An account is a card, a bank account, cash, or a wallet such as PayPal. A debit card of a bank account is in the debitCards of that account: use the bank account for its transactions. accountId is the account that pays, gets the money, or sends the transfer. Leave it out when the source does not show the account.
+An account is a card, a bank account, cash, or a wallet. A wallet holds a balance, such as an Amazon balance. PayPal is not an account: for a payment through PayPal, use the card or bank account that PayPal charged, and put "via PayPal" in the note. A debit card of a bank account is in the debitCards of that account: use the bank account for its transactions. accountId is the account that pays, gets the money, or sends the transfer. Leave it out when the source does not show the account.
 merchant is the shop or payer only, such as "Amazon.com". Put order details, such as an order number, in the note.
 links holds source links, such as the receipt email. A list field, such as links, replaces the whole list.
 ${
@@ -86,15 +85,7 @@ const accountKind = z
 const accountIssuer = z
   .enum(ACCOUNT_ISSUERS)
   .describe(
-    "The bank of a card or bank account, or paypal for a wallet. Cash has none."
-  )
-const paymentNetwork = z
-  .enum(PAYMENT_NETWORKS)
-  .describe("The network of a credit or debit card")
-const fundingAccountId = z
-  .string()
-  .describe(
-    "Only for a wallet: the credit card, debit card, or bank account from list_accounts that the wallet charges"
+    "The bank of a card or bank account. Cash and a wallet have none."
   )
 const last4 = z
   .string()
@@ -109,7 +100,6 @@ const debitCards = z
         .string()
         .regex(LAST4_PATTERN)
         .describe("Last 4 digits of the card number"),
-      network: paymentNetwork.optional(),
     })
   )
   .max(MAX_DEBIT_CARDS)
@@ -231,7 +221,7 @@ export function registerFinanceTools(
     "list_accounts",
     {
       description:
-        "List the user's cards, bank accounts, cash, and wallets, with the last 4 digits, the bank, the card network, and the debit cards of each bank account",
+        "List the user's cards, bank accounts, cash, and wallets, with the last 4 digits, the bank, and the debit cards of each bank account",
       annotations: readOnly,
     },
     async () =>
@@ -421,18 +411,15 @@ export function registerFinanceTools(
         kind: accountKind,
         last4: last4.optional(),
         issuer: accountIssuer.optional(),
-        network: paymentNetwork.optional(),
         debitCards: debitCards.optional(),
-        fundingAccountId: fundingAccountId.optional(),
       },
       annotations: additive,
     },
-    async ({ fundingAccountId, ...args }) =>
-      run("create_account", { fundingAccountId, ...args }, async () => ({
+    async (args) =>
+      run("create_account", args, async () => ({
         accountId: await ctx.runMutation(internal.mcp.finance.addAccount, {
           userId,
           ...args,
-          fundingAccountId: fundingAccountId as Id<"accounts"> | undefined,
         }),
       }))
   )
@@ -454,36 +441,22 @@ export function registerFinanceTools(
         issuer: accountIssuer
           .nullable()
           .optional()
-          .describe("The bank, or paypal for a wallet. Null removes it."),
-        network: paymentNetwork
-          .nullable()
-          .optional()
-          .describe("The card network. Null removes it."),
+          .describe("The bank. Null removes it."),
         debitCards: debitCards
           .nullable()
           .optional()
           .describe(
             "Only for a bank account: the debit cards that draw from it. Replaces the whole list. Null removes all of them."
           ),
-        fundingAccountId: fundingAccountId
-          .nullable()
-          .optional()
-          .describe(
-            "Only for a wallet: the account from list_accounts that the wallet charges. Null removes it."
-          ),
       },
       annotations: edit,
     },
-    async ({ accountId, fundingAccountId, ...args }) =>
-      run("update_account", { accountId, fundingAccountId, ...args }, () =>
+    async ({ accountId, ...args }) =>
+      run("update_account", { accountId, ...args }, () =>
         ctx.runMutation(internal.mcp.finance.updateAccountFields, {
           userId,
           id: accountId as Id<"accounts">,
           ...args,
-          fundingAccountId: fundingAccountId as
-            | Id<"accounts">
-            | null
-            | undefined,
         })
       )
   )

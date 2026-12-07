@@ -1,19 +1,3 @@
-import { Id } from "@/convex/_generated/dataModel";
+/* Grocery limits that the Convex functions and the UI share */
 
-export type Ingredient = {
-  _id: Id<"ingredients">;
-  _creationTime: number;
-  name: string;
-  quantity: string;
-  price: number;
-  checked: boolean;
-  dishIds: Id<"dishes">[];
-  userId: Id<"users">;
-};
-
-export type Dish = {
-  _id: Id<"dishes">;
-  _creationTime: number;
-  name: string;
-  userId: Id<"users">;
-};
+export const MAX_GROUP_NAME_LENGTH = 40

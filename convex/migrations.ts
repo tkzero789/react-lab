@@ -29,7 +29,8 @@
 
 import { Migrations } from "@convex-dev/migrations"
 import { components, internal } from "./_generated/api"
-import { DataModel } from "./_generated/dataModel"
+import { DataModel, Doc, Id } from "./_generated/dataModel"
+import { MutationCtx } from "./_generated/server"
 import { legacySources } from "./todos"
 import { toTransactionLink } from "./transactions"
 
@@ -164,3 +165,51 @@ export const mergeBoxTags = migrations.define({
 export const runMergeBoxTags = migrations.runner(
   internal.migrations.mergeBoxTags
 )
+
+/* Convex cannot rename a table, so the copy finds a group by user and name. A rerun then reuses the group. */
+async function findOrCreateGroceryGroup(ctx: MutationCtx, dish: Doc<"dishes">) {
+  const groups = await ctx.db
+    .query("groceryGroups")
+    .withIndex("by_user", (q) => q.eq("userId", dish.userId))
+    .collect()
+  return (
+    groups.find((g) => g.name === dish.name)?._id ??
+    (await ctx.db.insert("groceryGroups", {
+      userId: dish.userId,
+      name: dish.name,
+    }))
+  )
+}
+
+export const copyGroceryItems = migrations.define({
+  table: "ingredients",
+  migrateOne: async (ctx, ingredient) => {
+    const groupIds: Id<"groceryGroups">[] = []
+    for (const dishId of ingredient.dishIds) {
+      const dish = await ctx.db.get("dishes", dishId)
+      if (dish) groupIds.push(await findOrCreateGroceryGroup(ctx, dish))
+    }
+    await ctx.db.insert("groceryItems", {
+      userId: ingredient.userId,
+      name: ingredient.name,
+      quantity: ingredient.quantity,
+      price: ingredient.price,
+      checked: ingredient.checked,
+      groupIds,
+      emoji: ingredient.emoji,
+    })
+  },
+})
+
+/* Copies the dishes that no ingredient uses */
+export const copyGroceryGroups = migrations.define({
+  table: "dishes",
+  migrateOne: async (ctx, dish) => {
+    await findOrCreateGroceryGroup(ctx, dish)
+  },
+})
+
+export const runCopyGroceries = migrations.runner([
+  internal.migrations.copyGroceryItems,
+  internal.migrations.copyGroceryGroups,
+])

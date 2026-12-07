@@ -34,7 +34,7 @@ The record covers the apps under `/apps`:
 - **Todo:** tasks in lists and views.
 - **Finance:** transactions, accounts, and monthly budgets. Money is US dollars, stored as whole cents. A source spreadsheet syncs into it.
 - **Trip:** trips with days, stops in visit order, and stays. Money is whole Vietnamese dong (VND). Trips can be shared by link.
-- **Grocery:** dishes and their ingredients.
+- **Grocery:** a shopping list of items. A group, such as a recipe or a repair job, collects the items for one purpose.
 - **Workout:** exercises and workout logs.
 - **Box:** physical boxes, the items packed in them, and tags. An item without a box is in the Unboxed list.
 - **Movie:** browse and search movies.

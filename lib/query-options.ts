@@ -23,3 +23,8 @@ export const boxQueries = {
     convexQuery(api.boxItems.list, { scope }),
   tags: () => convexQuery(api.boxTags.list, {}),
 }
+
+export const groceryQueries = {
+  items: () => convexQuery(api.groceryItems.list, {}),
+  groups: () => convexQuery(api.groceryGroups.list, {}),
+}

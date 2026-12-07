@@ -233,6 +233,20 @@ export default defineSchema({
   }).index("by_user", ["userId"]),
 
   // Grocery
+  groceryGroups: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+  }).index("by_user", ["userId"]),
+  groceryItems: defineTable({
+    userId: v.id("users"),
+    name: v.string(),
+    quantity: v.string(),
+    price: v.number(),
+    checked: v.boolean(),
+    groupIds: v.array(v.id("groceryGroups")),
+    emoji: v.optional(v.string()),
+  }).index("by_user", ["userId"]),
+  /* Legacy grocery tables. Remove them after runCopyGroceries runs on prod. */
   dishes: defineTable({
     userId: v.id("users"),
     name: v.string(),

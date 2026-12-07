@@ -5,10 +5,9 @@ import DashboardContainer from "@/components/layout/dashboard-container"
 import { pathClient } from "@/lib/path-client"
 import { Authenticated, AuthLoading, Unauthenticated } from "convex/react"
 import SignInPrompt from "../components/sign-in-prompt"
-import GroceryStats from "./components/grocery-stats"
-import IngredientList from "./components/ingredient-list"
-import GroceryDialog from "./components/grocery-dialog"
 import Loader from "@/components/ui/loader"
+import GroceryApp from "./components/grocery-app"
+import { Suspense } from "react"
 
 export default function GroceryPage() {
   return (
@@ -24,19 +23,18 @@ export default function GroceryPage() {
           },
         ]}
       />
-      <DashboardContainer className="max-w-2xl">
+      <DashboardContainer className="flex max-w-none flex-1 flex-col p-0">
         <Unauthenticated>
-          <SignInPrompt description="Add ingredients and dishes to your grocery list" />
+          <SignInPrompt description="Plan your shopping list and sort it into groups" />
         </Unauthenticated>
         <AuthLoading>
           <Loader />
         </AuthLoading>
         <Authenticated>
-          <div className="flex flex-col gap-4">
-            <GroceryDialog />
-            <GroceryStats />
-            <IngredientList />
-          </div>
+          {/* useSearchParams in GroceryApp needs a Suspense boundary for prerendering */}
+          <Suspense fallback={<Loader />}>
+            <GroceryApp />
+          </Suspense>
         </Authenticated>
       </DashboardContainer>
     </>
